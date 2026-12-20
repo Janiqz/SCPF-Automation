@@ -27,6 +27,7 @@ const SessionAnnouncementService = require('./services/SessionAnnouncementServic
 const QuotaNotificationService = require('./services/QuotaNotificationService');
 const LeaveNotificationService = require('./services/LeaveNotificationService');
 const SecurityNoticeService = require('./services/SecurityNoticeService');
+const CourtNoticeService = require('./services/CourtNoticeService');
 const LogDispatchService = require('./services/LogDispatchService');
 const LeaveRoleService = require('./services/LeaveRoleService');
 const PortalIdentityService = require('./services/PortalIdentityService');
@@ -568,6 +569,7 @@ const database =
 
     client.leaveRoles = new LeaveRoleService(client);
     client.securityNotices = new SecurityNoticeService(client);
+    client.courtNotices = new CourtNoticeService(client);
 
     const applicationPublishing = new ApplicationPublishingService(
         client,
@@ -603,6 +605,7 @@ const database =
         logDispatch:client.logDispatch,
         leaveRoles:client.leaveRoles,
         securityNotices:client.securityNotices,
+        courtNotices: client.courtNotices,
         portalIdentities,
         applicationPublishing,
         notificationPreferences
@@ -825,6 +828,7 @@ const database =
             client.logDispatch?.stop();
             client.leaveRoles?.stop();
             client.securityNotices?.stop();
+            client.courtNotices?.stop();
             if (quotaNotifications) {
                 quotaNotifications.stop();
             }

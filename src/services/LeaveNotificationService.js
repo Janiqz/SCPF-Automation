@@ -1,6 +1,6 @@
 const QuotaNotificationService=require('./QuotaNotificationService');
 class LeaveNotificationService extends QuotaNotificationService {
- constructor(client,options={}){super(client,options);this.intervalMs=30000;}
+ constructor(client,options={}){super(client,options);this.intervalMs=120000;}
  endpoint(){return this.apiUrl+'/api/internal/leave/notifications';}
  buildMessage(job){
   const safe=value=>String(value||'').replace(/[\\*_~`>|]/g,'').slice(0,1600);

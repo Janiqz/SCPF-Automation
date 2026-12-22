@@ -15,11 +15,15 @@ class PortalIdentityService {
 
     async fetchIdentities() {
         if (!this.isConfigured()) throw new Error('Portal identity sync is not configured.');
-        const response = await axios.get(`${this.baseUrl}/api/internal/roblox-identities`, {
+        // On-demand verification and the scheduled import can share an in-flight snapshot.
+        if (this.loading) return this.loading;
+        this.loading = axios.get(`${this.baseUrl}/api/internal/roblox-identities`, {
             headers: { Authorization: `Bearer ${this.secret}` },
-            timeout: 15000
-        });
-        return Array.isArray(response.data.identities) ? response.data.identities : [];
+            timeout: 15000,
+            maxRedirects: 0
+        }).then(response => Array.isArray(response.data.identities) ? response.data.identities : [])
+            .finally(() => { this.loading = null; });
+        return this.loading;
     }
 
     async find(discordId) {
@@ -31,6 +35,12 @@ class PortalIdentityService {
     }
 
     async refresh() {
+        if (this.refreshing) return this.refreshing;
+        this.refreshing = this.syncChanges().finally(() => { this.refreshing = null; });
+        return this.refreshing;
+    }
+
+    async syncChanges() {
         const identities = await this.fetchIdentities();
         const changedIdentities = [];
         for (const identity of identities) {
@@ -61,7 +71,7 @@ class PortalIdentityService {
     start() {
         if (!this.isConfigured() || this.timer) return;
         this.refresh().catch(error => console.error('[PortalIdentity] Initial sync failed:', error.message));
-        this.timer = setInterval(() => this.refresh().catch(error => console.error('[PortalIdentity] Sync failed:', error.message)), 60 * 1000);
+        this.timer = setInterval(() => this.refresh().catch(error => console.error('[PortalIdentity] Sync failed:', error.message)), 180 * 1000);
         this.timer.unref?.();
     }
 

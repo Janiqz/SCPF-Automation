@@ -2,14 +2,18 @@ const QuotaNotificationService=require('./QuotaNotificationService');
 const {PermissionsBitField,ChannelType}=require('discord.js');
 const clean=(v,max=1000)=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/@/g,'@\u200b').slice(0,max);
 class LogDispatchService extends QuotaNotificationService{
- constructor(client,options={}){super(client,options);this.intervalMs=30000;this.lastSync=0;this.syncing=false;}
+ constructor(client,options={}){super(client,options);this.channelCache=new Map();this.intervalMs=120000;this.lastSync=0;this.syncing=false;}
  endpoint(){return this.apiUrl+'/api/internal/logging/dispatch';}
  async syncChannels(){
   if(Date.now()-this.lastSync<15*60000)return;
   const headers={Authorization:`Bearer ${this.secret}`};
   const {data}=await this.http.get(this.apiUrl+'/api/internal/logging/channels',{headers,timeout:15000});
   for(const department of data.departments||[]){
-   try{const guild=await this.client.guilds.fetch(department.guildId),channels=await guild.channels.fetch();const rows=[...channels.values()].filter(c=>c&&[ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(c.type)).map(c=>({id:c.id,name:c.name,type:c.type}));await this.http.post(this.apiUrl+'/api/internal/logging/channels',{departmentId:department.id,channels:rows},{headers,timeout:15000});}
+   try{const guild=await this.client.guilds.fetch(department.guildId),channels=await guild.channels.fetch();const rows=[...channels.values()].filter(c=>c&&[ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(c.type)).map(c=>({id:c.id,name:c.name,type:c.type}));rows.sort((a,b)=>a.id.localeCompare(b.id));
+    const signature=JSON.stringify(rows);
+    const last=this.channelCache.get(department.id);
+    if(last?.signature===signature && Date.now()-last.time<86400000)continue;
+    await this.http.post(this.apiUrl+'/api/internal/logging/channels',{departmentId:department.id,channels:rows},{headers,timeout:15000});this.channelCache.set(department.id,{signature,time:Date.now()});}
    catch(error){console.warn('[Logs] Could not sync department channels:',department.id,error.message);}
   }
   this.lastSync=Date.now();

@@ -15,7 +15,7 @@ const notices = {
 class CourtNoticeService extends QuotaNotificationService {
     constructor(client, options = {}) {
         super(client, options);
-        this.intervalMs = 30_000;
+        this.intervalMs = 120_000;
     }
 
     endpoint() {

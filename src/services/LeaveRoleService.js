@@ -25,7 +25,7 @@ class LeaveRoleService{
   await this.http.post(this.endpoint(),{departmentId:item.departmentId,discordId:item.discordId,applied:item.active,success,error},{headers:{Authorization:`Bearer ${this.secret}`},timeout:15000});
  }
  async poll(){if(this.running)return;this.running=true;try{const {data}=await this.http.get(this.endpoint(),{headers:{Authorization:`Bearer ${this.secret}`},timeout:15000});for(const item of data.assignments||[]){try{await this.reconcile(item)}catch(e){console.warn('[Leave roles] Tracking failed:',e.message);}}}catch(e){console.warn('[Leave roles] Poll failed:',e.message)}finally{this.running=false;}}
- start(){if(this.timer||!/^https?:\/\//.test(this.apiUrl)||this.secret.length<16)return;this.poll();this.timer=setInterval(()=>this.poll(),60000);this.timer.unref?.();}
+ start(){if(this.timer||!/^https?:\/\//.test(this.apiUrl)||this.secret.length<16)return;this.poll();this.timer=setInterval(()=>this.poll(),180000);this.timer.unref?.();}
  stop(){if(this.timer)clearInterval(this.timer);this.timer=null;}
 }
 module.exports=LeaveRoleService;

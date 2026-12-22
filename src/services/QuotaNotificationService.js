@@ -80,6 +80,13 @@ class QuotaNotificationService {
                 return true;
             }
             const user = await this.client.users.fetch(job.discord_id);
+            if (this.endpoint() === this.apiUrl + '/api/internal/quota/notifications') {
+                const check = await this.http.post(this.endpoint() + '/verify', {
+                    id: job.id, discord_id: job.discord_id, roblox_user_id: job.roblox_user_id,
+                    department_id: job.department_id
+                }, { headers: { Authorization: 'Bearer ' + this.secret }, timeout: 15000, maxRedirects: 0 });
+                if (check.data?.eligible !== true) return;
+            }
             await user.send(this.buildMessage(job));
             await this.acknowledge(job, true);
             return true;

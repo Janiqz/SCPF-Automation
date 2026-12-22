@@ -15,7 +15,7 @@ class ApplicationPublishingService {
         this.secret = String(options.secret || process.env.QUOTA_BOT_SECRET || '');
         this.notifierRoleId = '1544418796679204905';
         this.channelId = String(options.channelId || process.env.APPLICATION_ANNOUNCEMENT_CHANNEL_ID || '1502347677734535280');
-        this.intervalMs = Math.max(15, Number(options.intervalSeconds || process.env.APPLICATION_POLL_SECONDS) || 60) * 1000;
+        this.intervalMs = Math.max(120, Number(options.intervalSeconds || process.env.APPLICATION_POLL_SECONDS) || 60) * 1000;
         this.http = options.httpClient || axios;
         this.notificationPreferences = options.notificationPreferences || null;
         this.timer = null;

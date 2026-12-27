@@ -28,6 +28,7 @@ const QuotaNotificationService = require('./services/QuotaNotificationService');
 const LeaveNotificationService = require('./services/LeaveNotificationService');
 const SecurityNoticeService = require('./services/SecurityNoticeService');
 const FoundationService = require('./services/FoundationService');
+const FoundationLiveService = require('./services/FoundationLiveService');
 const CourtNoticeService = require('./services/CourtNoticeService');
 const LogDispatchService = require('./services/LogDispatchService');
 const LeaveRoleService = require('./services/LeaveRoleService');
@@ -571,6 +572,7 @@ const database =
     client.leaveRoles = new LeaveRoleService(client);
     client.securityNotices = new SecurityNoticeService(client);
     client.foundation = new FoundationService();
+    client.foundationLive = new FoundationLiveService(client, { database, robloxService, configManager, notificationPreferences });
     client.courtNotices = new CourtNoticeService(client);
 
     const applicationPublishing = new ApplicationPublishingService(
@@ -608,6 +610,7 @@ const database =
         leaveRoles:client.leaveRoles,
         securityNotices:client.securityNotices,
         foundation: client.foundation,
+        foundationLive: client.foundationLive,
         courtNotices: client.courtNotices,
         portalIdentities,
         applicationPublishing,
@@ -832,6 +835,7 @@ const database =
             client.leaveRoles?.stop();
             client.securityNotices?.stop();
             client.foundation?.stop();
+            client.foundationLive?.stop();
             client.courtNotices?.stop();
             if (quotaNotifications) {
                 quotaNotifications.stop();

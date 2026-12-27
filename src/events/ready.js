@@ -47,6 +47,7 @@ module.exports = {
         services.leaveRoles?.start();
         services.securityNotices?.start();
         services.foundation?.start();
+        services.foundationLive?.start();
         services.courtNotices?.start();
         if (services.applicationPublishing) {
             services.applicationPublishing.start();

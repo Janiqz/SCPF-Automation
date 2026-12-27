@@ -57,7 +57,7 @@ class FoundationLiveService {
             .setDescription(text(job.payload.description, 3000) || 'Review your personnel account.')
             .setFooter({ text: 'SCPF AUTOMATION / LIVE TEST' });
         const link = new ButtonBuilder().setLabel(job.kind === 'MENTION' ? 'OPEN COMMUNICATION' : job.payload.offerId ? 'REVIEW PROMOTION' : 'PERSONNEL ACCOUNT')
-            .setStyle(ButtonStyle.Link).setURL(this.apiUrl + (job.kind === 'MENTION' ? '/?department=' + job.department_id : '/account'));
+            .setStyle(ButtonStyle.Link).setURL(this.apiUrl + (job.kind === 'MENTION' || job.kind === 'OFFER' || job.payload.offerId ? '/?department=' + job.department_id : '/account'));
         return { embeds: [embed], components: [new ActionRowBuilder().addComponents(link)],
             allowedMentions: { parse: [] }, nonce: job.id.replace(/-/g, '').slice(0, 25), enforceNonce: true };
     }

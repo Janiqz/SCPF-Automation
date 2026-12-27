@@ -544,17 +544,17 @@ MIT License - Feel free to modify and use for your own servers.
 
 Built with discord.js v14 and love ❤️
 
-## Department logs and leave automation
+## Live appointments and leave automation
 
 The existing QUOTA_API_URL and QUOTA_BOT_SECRET connect the bot to the panel. No additional secret is required. Restart the hosted bot after pulling this update. Services start after Discord is ready.
 
-LogDispatchService syncs department text/announcement channels every 15 minutes and processes filed-log delivery every 30 seconds. Each log type has an optional channel selected in Department Management > Log setup; a manual channel ID is also supported. The bot verifies the actual destination guild and View Channel, Send Messages, Embed Links and Attach Files permissions before delivery. Posts retain the chosen colour and include a full text attachment, including fields beyond Discord embed limits. Mentions are disabled, failed jobs retry, and the panel displays delivery status. Destination changes apply to newly filed logs.
+FoundationLiveService polls the panel every three minutes for live appointments, department mentions and rank changes. It rechecks each job before delivery or role changes. Promotion and mention links open the relevant department. Department records stay on the panel.
 
-LeaveNotificationService polls every 30 seconds and delivers approved/declined/cancelled decisions, respecting user DM preferences. LeaveRoleService reconciles approved inclusive UTC leave dates every minute. It finds exactly one role named Leave of Absence, ignoring case and repeated spaces, in the relevant department server. O5 leave also applies the role in the O5 server. O5_GUILD_ID is optional: without it, the bot must find exactly one connected server named for O5 or Overseer Council. Missing/ambiguous roles or servers and hierarchy problems are reported to the panel. The bot needs Manage Roles and a highest role above Leave of Absence. It removes the role when leave ends or is cancelled; it never creates roles or promotes nominated acting command.
+LeaveNotificationService polls every two minutes and delivers approved/declined/cancelled decisions, respecting user DM preferences. LeaveRoleService reconciles approved inclusive UTC leave dates on its scheduled cycle. It finds exactly one role named Leave of Absence, ignoring case and repeated spaces, in the relevant department server. O5 leave also applies the role in the O5 server. O5_GUILD_ID is optional: without it, the bot must find exactly one connected server named for O5 or Overseer Council. Missing/ambiguous roles or servers and hierarchy problems are reported to the panel. The bot needs Manage Roles and a highest role above Leave of Absence. It removes the role when leave ends or is cancelled; it never creates roles or promotes nominated acting command.
 
-Run node test/department-automation.test.js for isolated log-delivery, channel-boundary, full-content, role-name, hierarchy, expiry and preference checks. No live messages or roles are changed by tests.
+Run npm run test:departments for leave role and notification checks. Run npm run test:foundation for live appointment, delivery and rank synchronization checks. Both suites use isolated fixtures.
 
-Filed log posts include a View log on panel button for the exact record. Cleanup jobs attempt to remove the recorded bot message when a panel log is deleted; missing messages or permission failures are ignored. Leave notifications include submission, early-return, deletion and explicit approval-withdrawn messages. Notification preference skips are recorded separately from successful delivery. Both leave notices and log delivery poll every 30 seconds.
+Leave notifications include submission, early return, deletion and approval withdrawal. The bot records notification preference skips separately from successful delivery.
 
 ### Mandatory panel security notices
 

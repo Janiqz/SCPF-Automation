@@ -43,10 +43,8 @@ module.exports = {
         }
 
         services.leaveNotifications?.start();
-        services.logDispatch?.start();
         services.leaveRoles?.start();
         services.securityNotices?.start();
-        services.foundation?.start();
         services.foundationLive?.start();
         services.courtNotices?.start();
         if (services.applicationPublishing) {

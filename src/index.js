@@ -27,10 +27,8 @@ const SessionAnnouncementService = require('./services/SessionAnnouncementServic
 const QuotaNotificationService = require('./services/QuotaNotificationService');
 const LeaveNotificationService = require('./services/LeaveNotificationService');
 const SecurityNoticeService = require('./services/SecurityNoticeService');
-const FoundationService = require('./services/FoundationService');
 const FoundationLiveService = require('./services/FoundationLiveService');
 const CourtNoticeService = require('./services/CourtNoticeService');
-const LogDispatchService = require('./services/LogDispatchService');
 const LeaveRoleService = require('./services/LeaveRoleService');
 const PortalIdentityService = require('./services/PortalIdentityService');
 const ApplicationPublishingService = require('./services/ApplicationPublishingService');
@@ -567,11 +565,9 @@ const database =
 
     client.leaveNotifications = new LeaveNotificationService(client, { notificationPreferences });
 
-    client.logDispatch = new LogDispatchService(client);
 
     client.leaveRoles = new LeaveRoleService(client);
     client.securityNotices = new SecurityNoticeService(client);
-    client.foundation = new FoundationService();
     client.foundationLive = new FoundationLiveService(client, { database, robloxService, configManager, notificationPreferences });
     client.courtNotices = new CourtNoticeService(client);
 
@@ -606,10 +602,8 @@ const database =
         sessionAnnouncements,
         quotaNotifications,
         leaveNotifications:client.leaveNotifications,
-        logDispatch:client.logDispatch,
         leaveRoles:client.leaveRoles,
         securityNotices:client.securityNotices,
-        foundation: client.foundation,
         foundationLive: client.foundationLive,
         courtNotices: client.courtNotices,
         portalIdentities,
@@ -831,10 +825,8 @@ const database =
             }
 
             client.leaveNotifications?.stop();
-            client.logDispatch?.stop();
             client.leaveRoles?.stop();
             client.securityNotices?.stop();
-            client.foundation?.stop();
             client.foundationLive?.stop();
             client.courtNotices?.stop();
             if (quotaNotifications) {

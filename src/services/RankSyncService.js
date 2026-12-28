@@ -1369,14 +1369,14 @@ class RankSyncService {
                         name:
                             'Previous Rank',
                         value:
-                            previousRank.toString(),
+                            this.config.getRankMapping?.(member.guild.id, previousRank)?.roleName || 'Previous role unavailable',
                         inline: true
                     },
                     {
                         name:
                             'New Rank',
                         value:
-                            `${newRank} - ${newRoleName}`,
+                            newRoleName,
                         inline: true
                     }
                 ],
@@ -1454,7 +1454,7 @@ class RankSyncService {
                             'Previous Rank',
 
                         value:
-                            `Rank ${previousRank}`,
+                            this.config.getRankMapping?.(guild.id, previousRank)?.roleName || 'Previous role unavailable',
 
                         inline: true
                     }

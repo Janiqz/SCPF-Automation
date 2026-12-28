@@ -158,3 +158,9 @@ test('stop and overlapping polling cannot dispatch stale messages', async () => 
     assert.equal(h.sends.length, 0);
     assert.equal(h.checks.length, 0);
 });
+
+test('department discipline opens the voting view', () => {
+    const service = new Live({}, options);
+    const message = service.buildMessage({ ...job, kind: 'DEPT_REVIEW', payload: { title: 'Review' } });
+    assert.equal(message.components[0].toJSON().components[0].url, options.apiUrl + '/?department=security&section=discipline');
+});

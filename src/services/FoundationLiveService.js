@@ -55,9 +55,13 @@ class FoundationLiveService {
         const embed = new EmbedBuilder().setColor(0x991b1b)
             .setTitle(text(job.payload.title, 200) || 'FOUNDATION NOTICE')
             .setDescription(text(job.payload.description, 3000) || 'Review your personnel account.')
-            .setFooter({ text: 'SCPF AUTOMATION / LIVE TEST' });
-        const link = new ButtonBuilder().setLabel(job.kind === 'MENTION' ? 'OPEN COMMUNICATION' : job.payload.offerId ? 'REVIEW PROMOTION' : 'PERSONNEL ACCOUNT')
-            .setStyle(ButtonStyle.Link).setURL(this.apiUrl + (job.kind === 'MENTION' || job.kind === 'OFFER' || job.payload.offerId ? '/?department=' + job.department_id : '/account'));
+            .setFooter({ text: 'SCPF AUTOMATION' });
+        const department = '/?department=' + job.department_id;
+        const [label, path] = job.kind === 'DEPT_REVIEW' ? ['OPEN REVIEW', department + '&section=discipline']
+            : job.kind === 'MENTION' ? ['OPEN COMMUNICATION', department]
+            : job.kind === 'OFFER' || job.payload.offerId ? ['REVIEW PROMOTION', department]
+            : ['PERSONNEL ACCOUNT', '/account'];
+        const link = new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(this.apiUrl + path);
         return { embeds: [embed], components: [new ActionRowBuilder().addComponents(link)],
             allowedMentions: { parse: [] }, nonce: job.id.replace(/-/g, '').slice(0, 25), enforceNonce: true };
     }
@@ -108,8 +112,8 @@ class FoundationLiveService {
                 await this.check(job, generation);
                 const current = this.database.getVerification(job.discord_id);
                 if (String(current?.roblox_id) !== job.user_id) throw Error('Identity changed during synchronisation');
-                if (add) await member.roles.add(role, 'Foundation live test rank reconciliation');
-                else await member.roles.remove(role, 'Foundation live test rank reconciliation');
+                if (add) await member.roles.add(role, 'Foundation rank reconciliation');
+                else await member.roles.remove(role, 'Foundation rank reconciliation');
             }
             this.database.setGuildRank(job.discord_id, cfg.guildId, rank);
         }

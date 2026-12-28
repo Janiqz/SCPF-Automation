@@ -1,5 +1,6 @@
+const Notices = require('./Notices');
 const axios = require('axios');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { PermissionFlagsBits } = require('discord.js');
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const userId = /^\d{1,20}$/;
@@ -51,20 +52,7 @@ class FoundationLiveService {
         return job;
     }
 
-    buildMessage(job) {
-        const embed = new EmbedBuilder().setColor(0x991b1b)
-            .setTitle(text(job.payload.title, 200) || 'FOUNDATION NOTICE')
-            .setDescription(text(job.payload.description, 3000) || 'Review your personnel account.')
-            .setFooter({ text: 'SCPF AUTOMATION' });
-        const department = '/?department=' + job.department_id;
-        const [label, path] = job.kind === 'DEPT_REVIEW' ? ['OPEN REVIEW', department + '&section=discipline']
-            : job.kind === 'MENTION' ? ['OPEN COMMUNICATION', department]
-            : job.kind === 'OFFER' || job.payload.offerId ? ['REVIEW PROMOTION', department]
-            : ['PERSONNEL ACCOUNT', '/account'];
-        const link = new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(this.apiUrl + path);
-        return { embeds: [embed], components: [new ActionRowBuilder().addComponents(link)],
-            allowedMentions: { parse: [] }, nonce: job.id.replace(/-/g, '').slice(0, 25), enforceNonce: true };
-    }
+    buildMessage(job) { return Notices.live(job,this.apiUrl); }
 
     async sync(job, generation) {
         if (!this.database || !this.roblox || !this.config) throw Error('Rank synchronisation unavailable');
@@ -131,7 +119,7 @@ class FoundationLiveService {
             if (!this.completed.has(job.id)) {
                 if (job.kind === 'SYNC') await this.sync(job, generation);
                 else {
-                    if (this.preferences && !await this.preferences.canSend(job.discord_id)) throw Error('Recipient disabled DMs');
+                    if (this.preferences && !await this.preferences.canSend(job.discord_id,Notices.categories[job.kind])) throw Error('Recipient disabled DMs');
                     const user = await this.client.users.fetch(job.discord_id);
                     const current = await this.check(job, generation);
                     await user.send(this.buildMessage(current));
@@ -151,6 +139,7 @@ class FoundationLiveService {
         if (!this.configured() || this.running) return;
         this.running = true;
         const generation = this.generation;
+        if (this.client.notificationPreferences) void require("./NoticePreviews").deliver(this);
         try {
             const { data } = await this.http.get(this.endpoint(), this.request());
             if (!Array.isArray(data?.jobs)) throw Error('Invalid live queue');

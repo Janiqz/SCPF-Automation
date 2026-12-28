@@ -1,3 +1,4 @@
+const Notices = require('../services/Notices');
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, EmbedBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 module.exports = {
@@ -304,35 +305,10 @@ module.exports = {
 
                 // Notify applicant via DM
                 try {
-                    const applicant = await interaction.client.users.fetch(app.user_id);
-                    const dmEmbed = new EmbedBuilder()
-                        .setColor(0x00ff00)
-                        .setTitle('✅ Application Accepted')
-                        .setDescription(`Your application for **${application ? application.name : 'Unknown'}** has been **accepted**!`)
-                        .addFields({
-                            name: 'Server',
-                            value: interaction.guild.name,
-                            inline: true
-                        })
-                        .setTimestamp();
-
-                    if (application) {
-                        if (application.autoRank) {
-                            dmEmbed.addFields({
-                                name: 'Next Steps',
-                                value: 'Your rank has been automatically updated! Rejoin the server to see your new roles.',
-                                inline: false
-                            });
-                        } else {
-                            dmEmbed.addFields({
-                                name: 'Next Steps',
-                                value: 'A staff member will rank you shortly.',
-                                inline: false
-                            });
-                        }
+                    if (await interaction.client.notificationPreferences.canSend(app.user_id,'application')) {
+                        const applicant = await interaction.client.users.fetch(app.user_id);
+                        await applicant.send(Notices.application(true,application?.name || 'Application',interaction.guild.name,application?.autoRank ? 'Rejoin to refresh your roles.' : ''));
                     }
-
-                    await applicant.send({ embeds: [dmEmbed] });
                 } catch (error) {
                     console.log('[ApplicationHandler] Could not DM applicant:', error.message);
                 }
@@ -461,29 +437,10 @@ module.exports = {
 
                 // Notify applicant via DM
                 try {
-                    const applicant = await interaction.client.users.fetch(app.user_id);
-                    const dmEmbed = new EmbedBuilder()
-                        .setColor(0xff0000)
-                        .setTitle('❌ Application Denied')
-                        .setDescription(`Your application for **${application ? application.name : 'Unknown'}** has been **denied**.`)
-                        .addFields({
-                            name: 'Server',
-                            value: interaction.guild.name,
-                            inline: true
-                        })
-                        .addFields({
-                            name: 'Reason',
-                            value: denialReason,
-                            inline: false
-                        })
-                        .addFields({
-                            name: 'Reapplication',
-                            value: 'You can reapply in **3 days**.',
-                            inline: false
-                        })
-                        .setTimestamp();
-
-                    await applicant.send({ embeds: [dmEmbed] });
+                    if (await interaction.client.notificationPreferences.canSend(app.user_id,'application')) {
+                        const applicant = await interaction.client.users.fetch(app.user_id);
+                        await applicant.send(Notices.application(false,application?.name || 'Application',interaction.guild.name,denialReason,true));
+                    }
                 } catch (error) {
                     console.log('[ApplicationHandler] Could not DM applicant:', error.message);
                 }

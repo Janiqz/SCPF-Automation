@@ -551,6 +551,7 @@ const database =
 
     const notificationPreferences =
         new NotificationPreferenceService();
+    client.notificationPreferences = notificationPreferences;
 
     const sessionAnnouncements =
         new SessionAnnouncementService(
@@ -567,9 +568,9 @@ const database =
 
 
     client.leaveRoles = new LeaveRoleService(client);
-    client.securityNotices = new SecurityNoticeService(client);
+    client.securityNotices = new SecurityNoticeService(client, { notificationPreferences });
     client.foundationLive = new FoundationLiveService(client, { database, robloxService, configManager, notificationPreferences });
-    client.courtNotices = new CourtNoticeService(client);
+    client.courtNotices = new CourtNoticeService(client, { notificationPreferences });
 
     const applicationPublishing = new ApplicationPublishingService(
         client,

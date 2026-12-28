@@ -1,3 +1,4 @@
+const Notices = require('./Notices');
 const axios = require('axios');
 const {
     ActionRowBuilder,
@@ -81,23 +82,13 @@ class ApplicationPublishingService {
         if (job.action === 'result') {
             const result = job.notification;
             if (!result || !/^\d{16,20}$/.test(String(result.discordId))) throw new Error('The application result has no valid Discord recipient.');
-            if (this.notificationPreferences && !await this.notificationPreferences.canSend(result.discordId)) {
+            if (this.notificationPreferences && !await this.notificationPreferences.canSend(result.discordId,'application')) {
                 await this.acknowledge(job, true);
                 return;
             }
             const accepted = result.outcome === 'accepted';
             const user = await this.client.users.fetch(String(result.discordId));
-            const message = await user.send({ embeds: [new EmbedBuilder()
-                .setColor(accepted ? 0x2ecc71 : 0xe74c3c)
-                .setTitle(accepted ? 'Application accepted' : 'Application denied')
-                .setDescription(`Your **${application.title}** application has been reviewed.`)
-                .addFields(
-                    { name: 'Department', value: `${application.departmentShortName} - ${application.departmentName}` },
-                    { name: 'Result', value: accepted ? 'Accepted' : 'Denied', inline: true },
-                    { name: 'Reason', value: String(result.reason || 'No additional reason was provided.').slice(0, 1024) }
-                )
-                .setFooter({ text: 'Janiqz SCPF Personnel Applications' })
-                .setTimestamp()] });
+            const message = await user.send(Notices.application(accepted,application.title,application.departmentName,result.reason));
             this.database.setPortalApplicationDispatch(job.id, application.id, 'dm', String(result.discordId), message.id);
             await this.acknowledge(job, true);
             return;

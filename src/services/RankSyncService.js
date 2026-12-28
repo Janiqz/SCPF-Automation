@@ -1,3 +1,4 @@
+const Notices = require('./Notices');
 const { PermissionFlagsBits } = require('discord.js');
 
 class RankSyncService {
@@ -1410,69 +1411,9 @@ class RankSyncService {
         newRoleName
     ) {
         try {
-            const promoted =
-                newRank > previousRank;
-
-            const embed = {
-                color:
-                    promoted
-                        ? 0x00c26f
-                        : 0xff4444,
-
-                author: {
-                    name:
-                        guild.name,
-
-                    icon_url:
-                        guild.iconURL({
-                            dynamic: true
-                        }) ?? undefined
-                },
-
-                title:
-                    promoted
-                        ? '⬆️ Rank Update'
-                        : '⬇️ Rank Update',
-
-                description:
-                    promoted
-                        ? `Congratulations **${robloxUsername}**, you've been promoted!`
-                        : `**${robloxUsername}**, your rank has been updated.`,
-
-                fields: [
-                    {
-                        name:
-                            'New Rank',
-
-                        value:
-                            `**${newRoleName}**`,
-
-                        inline: true
-                    },
-                    {
-                        name:
-                            'Previous Rank',
-
-                        value:
-                            this.config.getRankMapping?.(guild.id, previousRank)?.roleName || 'Previous role unavailable',
-
-                        inline: true
-                    }
-                ],
-
-                footer: {
-                    text:
-                        `${guild.name} • Rank Sync`
-                },
-
-                timestamp:
-                    new Date().toISOString()
-            };
-
-            await member.send({
-                embeds: [embed]
-            });
-
+            if (!await member.client.notificationPreferences.canSend(member.id,'rank')) return;
+            const previous=this.config.getRankMapping?.(guild.id, previousRank)?.roleName;
+            await member.send(Notices.rank(guild.name,previous,newRoleName));
         } catch (error) {
             console.log(
                 `[RankSyncService] Could not DM ${member.user.tag}:`,

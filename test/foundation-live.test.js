@@ -43,19 +43,19 @@ test('live offer opens the correct department and suppresses mentions', async ()
     assert.deepEqual(message.allowedMentions, { parse: [] });
     assert.equal(message.enforceNonce, true);
     assert.equal(message.nonce.length, 25);
-    assert.equal(message.components[0].toJSON().components[0].url, options.apiUrl + '/?department=security');
-    assert.ok(message.embeds[0].toJSON().description.includes('@\u200beveryone'));
+    assert.equal(message.components[0].toJSON().components[1].components[0].url, options.apiUrl + '/?department=security&section=promotions');
+    assert.ok(message.components[0].toJSON().components[0].content.includes('@\u200beveryone'));
     assert.ok(h.checks.length >= 2);
     assert.equal(h.receipts[0].delivered, true);
     assert.equal(h.receipts[0].token, job.token);
 });
 
-test('mention links open the correct department and unrelated notices retain the account link', () => {
+test('mention links open the correct department and notices link to the matching section', () => {
     const { service } = harness();
-    const link = kind => service.buildMessage({ ...job, department_id: 'iia', kind, payload: {} }).components[0].toJSON().components[0].url;
+    const link = kind => service.buildMessage({ ...job, department_id: 'iia', kind, payload: {} }).components[0].toJSON().components[1].components[0].url;
     assert.equal(link('MENTION'), options.apiUrl + '/?department=iia');
-    assert.equal(link('OFFER'), options.apiUrl + '/?department=iia');
-    assert.equal(link('RESTORED'), options.apiUrl + '/account');
+    assert.equal(link('OFFER'), options.apiUrl + '/?department=iia&section=promotions');
+    assert.equal(link('RESTORED'), options.apiUrl + '/?department=iia');
 });
 
 test('scope failure, disconnected endpoint and disabled DMs never acknowledge delivery', async () => {
@@ -162,5 +162,5 @@ test('stop and overlapping polling cannot dispatch stale messages', async () => 
 test('department discipline opens the voting view', () => {
     const service = new Live({}, options);
     const message = service.buildMessage({ ...job, kind: 'DEPT_REVIEW', payload: { title: 'Review' } });
-    assert.equal(message.components[0].toJSON().components[0].url, options.apiUrl + '/?department=security&section=discipline');
+    assert.equal(message.components[0].toJSON().components[1].components[0].url, options.apiUrl + '/?department=security&section=discipline');
 });

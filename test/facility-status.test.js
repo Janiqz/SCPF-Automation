@@ -271,7 +271,7 @@ function snapshot(overrides = {}) {
         configPath: require('path').join(__dirname, '../config/activity.json')
     });
     assert.strictEqual(await reminderService.sendSessionReminder('guild'), true);
-    assert(reminderDm.embeds[0].toJSON().description.includes('/session end'));
+    assert(reminderDm.components[0].toJSON().components[0].content.includes('/session end'));
     assert(reminderActivity.reminderSentAt);
     assert.strictEqual(await reminderService.sendSessionReminder('guild'), false);
 

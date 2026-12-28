@@ -1,6 +1,7 @@
+const Notices = require('./Notices');
 const http = require('http');
 const { timingSafeEqual } = require('crypto');
-const { EmbedBuilder } = require('discord.js');
+
 
 const WEBHOOK_SECRET = process.env.AGE_WEBHOOK_SECRET;
 
@@ -142,72 +143,7 @@ class AgeVerificationServer {
     }
 
     // ============================================================
-    // SUCCESS EMBED
-    // ============================================================
-
-    _createSuccessEmbed() {
-        return new EmbedBuilder()
-            .setColor(0x57F287)
-            .setTitle('18+ Age Verification Successful')
-            .setDescription(
-                'Your Roblox account has successfully passed the 18+ age verification check.'
-            )
-            .addFields(
-                {
-                    name: 'Verification Status',
-                    value: 'You are now confirmed as 18+.',
-                    inline: false
-                },
-                {
-                    name: 'Discord Role',
-                    value: `You have been given the **${AGE_VERIFIED_ROLE_NAME}** role.`,
-                    inline: false
-                },
-                {
-                    name: 'Adult Departments',
-                    value: 'Your verified status may be used to place you with other verified adults in applicable departments within the game.',
-                    inline: false
-                }
-            )
-            .setFooter({
-                text: 'Area-37 • Age Verification'
-            })
-            .setTimestamp();
-    }
-
-    // ============================================================
-    // UNAUTHORIZED ROLE EMBED
-    // ============================================================
-
-    _createUnauthorizedEmbed() {
-        return new EmbedBuilder()
-            .setColor(0xED4245)
-            .setTitle('18+ Verification Required')
-            .setDescription(
-                `The **${AGE_VERIFIED_ROLE_NAME}** role has been removed because our system could not find a valid 18+ age verification record for your account.`
-            )
-            .addFields(
-                {
-                    name: 'What happened?',
-                    value:
-                        'The role can only be assigned to users who have successfully completed the Roblox 18+ verification process.',
-                    inline: false
-                },
-                {
-                    name: 'What should I do?',
-                    value:
-                        'If you have already completed the verification process, please contact a member of staff so your verification can be checked.',
-                    inline: false
-                }
-            )
-            .setFooter({
-                text: 'Area-37 • Age Verification'
-            })
-            .setTimestamp();
-    }
-
-    // ============================================================
-    // DISCORD ROLE PROTECTION
+    // ROLE CHECK
     // ============================================================
 
     async _handleMemberUpdate(oldMember, newMember) {
@@ -379,11 +315,8 @@ class AgeVerificationServer {
 
             // Send an explanatory embed.
             try {
-                await member.send({
-                    embeds: [
-                        this._createUnauthorizedEmbed()
-                    ]
-                });
+                if (!await this.client.notificationPreferences.canSend(member.id,'verification')) return;
+                await member.send(Notices.verification(false,AGE_VERIFIED_ROLE_NAME));
 
                 console.log(
                     `[AgeVerification] Sent unauthorized-role notification to ${member.user.tag}`
@@ -591,15 +524,12 @@ class AgeVerificationServer {
                         discordId
                     );
 
-                await user.send({
-                    embeds: [
-                        this._createSuccessEmbed()
-                    ]
-                });
+                if (await this.client.notificationPreferences.canSend(discordId,'verification')) {
+                    await user.send(Notices.verification(true,AGE_VERIFIED_ROLE_NAME));
+                    dmSent = true;
+                }
 
-                dmSent = true;
-
-                console.log(
+                if (dmSent) console.log(
                     `[AgeVerification] Sent verification DM to ${user.tag}`
                 );
 

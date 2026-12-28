@@ -44,8 +44,8 @@ const QuotaNotificationService = require('../src/services/QuotaNotificationServi
     await service.poll();
     assert.strictEqual(sent.length, 1);
     assert.strictEqual(sent[0].id, jobs[0].discord_id);
-    assert(sent[0].payload.embeds[0].toJSON().description.includes('Security Department'));
-    assert(sent[0].payload.components[0].toJSON().components[0].url.endsWith('/quota'));
+    assert(sent[0].payload.components[0].toJSON().components[0].content.includes('Security Department'));
+    assert(sent[0].payload.components[0].toJSON().components[1].components[0].url.endsWith('/?department=security&section=quota'));
     assert.deepStrictEqual(acknowledgements[0], { id: jobs[0].id, delivered: true, error: undefined });
     jobs[0].notification_type = 'missed';
     eligible = false;

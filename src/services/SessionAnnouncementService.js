@@ -1,3 +1,4 @@
+const Notices = require('./Notices');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -200,28 +201,9 @@ class SessionAnnouncementService {
         if (!result.success) throw new Error(`Could not save reminder state: ${result.error}`);
 
         const config = this.loadConfig();
-        const embedConfig = config.sessionEmbed || {};
-        if (this.notificationPreferences && !await this.notificationPreferences.canSend(activity.startedBy)) return true;
+        if (this.notificationPreferences && !await this.notificationPreferences.canSend(activity.startedBy,'session')) return true;
         const user = await this.client.users.fetch(activity.startedBy);
-        const embed = new EmbedBuilder()
-            .setColor(Number(embedConfig.colour) || 0xffffff)
-            .setTitle(String(embedConfig.reminderTitle || 'Is your Area 37 session still running?'))
-            .setDescription(String(embedConfig.reminderDescription
-                || 'Your session has been active for two hours. If it has finished, return to the server and run `/session end`.'))
-            .addFields(
-                { name: 'Session', value: String(activity.displayName || 'Facility Session'), inline: true },
-                { name: 'Started', value: `<t:${activity.startedAt}:R>`, inline: true },
-                { name: 'Reason', value: String(activity.reason || 'No reason provided.').slice(0, 1024) }
-            )
-            .setTimestamp();
-        const components = [];
-        const statusUrl = this.getStatusUrl(guildId, settings);
-        if (statusUrl) {
-            components.push(new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setLabel('View Live Facility Status').setStyle(ButtonStyle.Link).setURL(statusUrl)
-            ));
-        }
-        await user.send({ embeds: [embed], components });
+        await user.send(Notices.session(activity,this.getStatusUrl(guildId,settings)));
         return true;
     }
 

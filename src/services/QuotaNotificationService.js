@@ -1,10 +1,6 @@
+const Notices = require('./Notices');
 const axios = require('axios');
-const {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder
-} = require('discord.js');
+
 
 class QuotaNotificationService {
     constructor(client, options = {}) {
@@ -33,39 +29,13 @@ class QuotaNotificationService {
         return hours > 0 ? `${hours}h ${remainder}m` : `${remainder}m`;
     }
 
-    buildMessage(job) {
-        const missed = job.notification_type === 'missed';
-        const earned = this.formatDuration(job.earned_seconds);
-        const required = this.formatDuration(job.required_seconds);
-        const embed = new EmbedBuilder()
-            .setColor(missed ? 0xd9363e : 0xe6a817)
-            .setTitle(missed ? 'Weekly Quota Not Met' : 'Weekly Quota Reminder')
-            .setDescription(missed
-                ? `Your **${job.departmentName}** activity quota was not met for the week beginning ${job.week_start}. Department leadership may review this result.`
-                : `Your **${job.departmentName}** activity quota is still in progress. Only time spent on the matching Area 37 team counts.`)
-            .addFields(
-                { name: 'Progress', value: `${earned} / ${required}`, inline: true },
-                { name: 'Department', value: job.departmentShortName || job.departmentName, inline: true },
-                { name: 'Week commencing', value: String(job.week_start), inline: true }
-            )
-            .setFooter({ text: 'Area 37 Weekly Department Quota' })
-            .setTimestamp();
-        const components = [];
-        if (/^https:\/\//.test(this.apiUrl)) {
-            components.push(new ActionRowBuilder().addComponents(
-                new ButtonBuilder()
-                    .setLabel('View Quota Progress')
-                    .setStyle(ButtonStyle.Link)
-                    .setURL(`${this.apiUrl}/quota`)
-            ));
-        }
-        return { embeds: [embed], components };
-    }
+    category(job) { return job.notification_type === 'missed' ? 'missed' : 'reminder'; }
+    buildMessage(job) { return Notices.quota(job,this.apiUrl,this.formatDuration); }
 
-    async acknowledge(job, delivered, error) {
+    async acknowledge(job, delivered, error, skipped = false) {
         await this.http.post(this.endpoint(), {
             id: job.id,
-            delivered,
+            delivered, ...(skipped ? { skipped } : {}),
             error: error ? String(error).slice(0, 500) : undefined
         }, {
             headers: { Authorization: `Bearer ${this.secret}` },
@@ -75,8 +45,8 @@ class QuotaNotificationService {
 
     async deliver(job) {
         try {
-            if (this.notificationPreferences && !await this.notificationPreferences.canSend(job.discord_id)) {
-                await this.acknowledge(job, true);
+            if (this.notificationPreferences && !await this.notificationPreferences.canSend(job.discord_id,this.category(job))) {
+                await this.acknowledge(job, false, undefined, true);
                 return true;
             }
             const user = await this.client.users.fetch(job.discord_id);
@@ -91,7 +61,7 @@ class QuotaNotificationService {
             await this.acknowledge(job, true);
             return true;
         } catch (error) {
-            const message = error && error.message ? error.message : 'Discord delivery failed';
+            const message = this.category(job)==='security' ? 'Discord delivery failed ('+(Number(error.code || error.status)||0)+')' : error.message || 'Discord delivery failed';
             console.warn(`[Quota] Could not notify Discord user ${job.discord_id}: ${message}`);
             try {
                 await this.acknowledge(job, false, message);

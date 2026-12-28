@@ -1,3 +1,4 @@
+const Notices = require('../services/Notices');
 const {
     SlashCommandBuilder,
     EmbedBuilder,
@@ -328,7 +329,7 @@ module.exports = {
         // ----------------------------------------------------
         function schedulingRow(disabled = false) {
             return new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('start').setLabel('Start Session').setStyle(ButtonStyle.Success).setDisabled(disabled),
+                new ButtonBuilder().setCustomId('start').setLabel('Start session').setStyle(ButtonStyle.Success).setDisabled(disabled),
                 new ButtonBuilder().setCustomId('delay').setLabel('Delay').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
                 new ButtonBuilder().setCustomId('cancel').setLabel('Cancel').setStyle(ButtonStyle.Danger).setDisabled(disabled)
             );
@@ -336,27 +337,18 @@ module.exports = {
 
         function liveRow(disabled = false) {
             return new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('end').setLabel('End Session').setStyle(ButtonStyle.Danger).setDisabled(disabled)
+                new ButtonBuilder().setCustomId('end').setLabel('End session').setStyle(ButtonStyle.Danger).setDisabled(disabled)
             );
         }
 
         function endedRow() {
             return new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('closed').setLabel('Session Closed').setStyle(ButtonStyle.Secondary).setDisabled(true)
+                new ButtonBuilder().setCustomId('closed').setLabel('Session closed').setStyle(ButtonStyle.Secondary).setDisabled(true)
             );
         }
 
-        function controlEmbed() {
-            const s = STATUS[status];
-            return new EmbedBuilder()
-                .setColor(style.color)
-                .setTitle(`${style.label} Control Panel`)
-                .setDescription(`**${title}**\n[Jump to post](${postedMessage.url})`)
-                .addFields(
-                    { name: 'Status', value: `${s.dot} ${s.text}`, inline: true },
-                    { name: 'Time', value: currentTime, inline: true }
-                )
-                .setFooter({ text: 'Only you can see and use these controls.' });
+        function controls(row) {
+            return Notices.host(style.label,title,STATUS[status].text,currentTime,postedMessage.url,row);
         }
 
         // ----------------------------------------------------
@@ -364,10 +356,7 @@ module.exports = {
         // ----------------------------------------------------
         let dmMessage = null;
         try {
-            dmMessage = await interaction.user.send({
-                embeds: [controlEmbed()],
-                components: [schedulingRow()]
-            });
+            dmMessage = await interaction.user.send(controls(schedulingRow()));
         } catch {
             // DMs closed - the post still went out, just note it below.
         }
@@ -405,7 +394,7 @@ module.exports = {
                     await buttonInteraction.deferUpdate();
                     await Promise.all([
                         postedMessage.edit({ embeds: [buildEmbed()] }),
-                        dmMessage.edit({ embeds: [controlEmbed()], components: [liveRow()] })
+                        dmMessage.edit(controls(liveRow()))
                     ]);
                     return;
                 }
@@ -446,7 +435,7 @@ module.exports = {
                     await delaySubmission.deferUpdate();
                     await Promise.all([
                         postedMessage.edit({ embeds: [buildEmbed()] }),
-                        dmMessage.edit({ embeds: [controlEmbed()], components: [schedulingRow()] })
+                        dmMessage.edit(controls(schedulingRow()))
                     ]);
 
                     // Session is still schedulable after a delay - restore that state
@@ -464,7 +453,7 @@ module.exports = {
                     await buttonInteraction.deferUpdate();
                     await Promise.all([
                         postedMessage.edit({ embeds: [buildEmbed()] }),
-                        dmMessage.edit({ embeds: [controlEmbed()], components: [endedRow()] })
+                        dmMessage.edit(controls(endedRow()))
                     ]);
                     collector.stop('cancelled');
                     return;
@@ -479,7 +468,7 @@ module.exports = {
                     await buttonInteraction.deferUpdate();
                     await Promise.all([
                         postedMessage.edit({ embeds: [buildEmbed()] }),
-                        dmMessage.edit({ embeds: [controlEmbed()], components: [endedRow()] })
+                        dmMessage.edit(controls(endedRow()))
                     ]);
                     collector.stop('ended');
                     return;
@@ -500,7 +489,7 @@ module.exports = {
             // Timed out without a final action - freeze the controls so they
             // can't be clicked into an inconsistent state.
             try {
-                await dmMessage.edit({ embeds: [controlEmbed()], components: [endedRow()] });
+                await dmMessage.edit(controls(endedRow()));
             } catch {
                 // DM may have been deleted - nothing more to do.
             }

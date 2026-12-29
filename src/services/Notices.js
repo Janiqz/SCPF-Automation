@@ -31,12 +31,12 @@ const courtTitles = {
 const securityTitles = {ban_account:'Account banned',ban_account_and_ip:'Panel access blocked',logout:'Sessions terminated',
     data_erased:'Panel data erased',ip_data_erased:'Stored IP data erased'};
 const leaveTitles = {submitted:'submitted',approved:'approved',declined:'declined',ended:'ended early',cancelled:'cancelled',deleted:'deleted',revoked:'revoked'};
-const categories = {OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
+const categories = {DISCHARGE:'rank',OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
     CLEARANCE:'rank',APPOINTED:'rank',RELEASED:'rank',SANCTION:'discipline',RESTORED:'discipline'};
 function live(j,url){
     const p=j.payload;
     const [label,section]=({
-        OFFER:['Review promotion','promotions'],MENTION:['Open communication'],DEPT_REVIEW:['Review case','discipline'],
+        DISCHARGE:['View discharge','discharge'],OFFER:['Review promotion','promotions'],MENTION:['Open communication'],DEPT_REVIEW:['Review case','discipline'],
         QUOTA_WARNING:['View quota','quota'],APPOINTED:['View department'],SANCTION:['Review record','discipline'],
     })[j.kind] || ['Open panel'];
     const title=sentence(String(p.title || 'Personnel notice').trim() || 'Personnel notice').replace(/^Iia /,'IIA ');

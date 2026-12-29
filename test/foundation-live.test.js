@@ -137,6 +137,16 @@ test('SYNC reconciles mapped and bound roles while preserving unrelated roles', 
     assert.equal(h.calls[0][0], 'add');
 });
 
+test('main guild uses verified panel membership when public Roblox data lags', async () => {
+    const h = syncHarness({ rank: 1 });
+    h.service.config.getAllServerConfigs()[0].serverMemberDefaults = true;
+    h.setJobs([{ ...job, kind: 'SYNC', payload: { mainRank: 5 } }]);
+    await h.service.poll();
+    assert.equal(h.held.has('new'), true);
+    assert.equal(h.held.has('old'), false);
+    assert.equal(h.receipts[0].delivered, true);
+});
+
 test('SYNC rejects stale identity, missing mapping and unknown Roblox rank before mutations', async () => {
     for (const opts of [{ differentIdentity: true }, { missingMap: true }, { rank: null }]) {
         const h = syncHarness(opts);
@@ -163,4 +173,25 @@ test('department discipline opens the voting view', () => {
     const service = new Live({}, options);
     const message = service.buildMessage({ ...job, kind: 'DEPT_REVIEW', payload: { title: 'Review' } });
     assert.equal(message.components[0].toJSON().components[1].components[0].url, options.apiUrl + '/?department=security&section=discipline');
+});
+
+test('individual refresh coalesces interactions and fast polls skip maintenance', async () => {
+    const h = harness({ database: { getVerification: id => id === job.discord_id } });
+    const visits = [];
+    h.httpClient.get = async url => { visits.push(url); return { data: { jobs: [] } }; };
+    await h.service.poll();
+    await Promise.all([h.service.refresh(job.discord_id), h.service.refresh(job.discord_id)]);
+    await h.service.refresh('123456789012345679');
+    assert.deepEqual(h.receipts, [{ refresh: job.discord_id }]);
+    assert.deepEqual(visits, [h.service.endpoint(), h.service.endpoint() + '?queue=only']);
+});
+
+test('clearance notices respect the rank DM preference', async () => {
+    const categories = [];
+    const h = harness({ notificationPreferences: { canSend: async (_, kind) => { categories.push(kind); return false; } } });
+    h.setJobs([{ ...job, kind: 'CLEARANCE', department_id: 'foundation' }]);
+    await h.service.poll();
+    assert.deepEqual(categories, ['rank']);
+    assert.equal(h.sends.length, 0);
+    assert.equal(h.receipts[0].error, 'Recipient disabled DMs');
 });

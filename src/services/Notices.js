@@ -31,7 +31,7 @@ const securityTitles = {ban_account:'Account banned',ban_account_and_ip:'Panel a
     data_erased:'Panel data erased',ip_data_erased:'Stored IP data erased'};
 const leaveTitles = {submitted:'submitted',approved:'approved',declined:'declined',ended:'ended early',cancelled:'cancelled',deleted:'deleted',revoked:'revoked'};
 const categories = {OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
-    APPOINTED:'rank',RELEASED:'rank',SANCTION:'discipline',RESTORED:'discipline'};
+    CLEARANCE:'rank',APPOINTED:'rank',RELEASED:'rank',SANCTION:'discipline',RESTORED:'discipline'};
 function live(j,url){
     const p=j.payload;
     const [label,section]=({
@@ -39,7 +39,8 @@ function live(j,url){
         QUOTA_WARNING:['View quota','quota'],APPOINTED:['View department'],SANCTION:['Review record','discipline'],
     })[j.kind] || ['Open panel'];
     const title=sentence(String(p.title || 'Personnel notice').trim() || 'Personnel notice').replace(/^Iia /,'IIA ');
-    return notice(title,[clean(p.description).replace(/^Appointment confirmed\. /,'').replace(/^AUTOMATED HOLD \/ /,'')],label,
+    const quote = j.kind==='MENTION' && p.excerpt ? '> '+clean(p.excerpt)+(p.excerpt.length>1200?'…':'') : '';
+    return notice(title,[clean(p.description).replace(/^Appointment confirmed\. /,'').replace(/^AUTOMATED HOLD \/ /,''),quote],label,
         department(url,j.department_id,section),j.id);
 }
 function quota(j,url,duration){

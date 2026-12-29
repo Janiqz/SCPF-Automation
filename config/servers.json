@@ -67,7 +67,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 30,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -136,7 +136,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -198,7 +198,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -260,7 +260,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -302,7 +302,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -368,7 +368,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -430,7 +430,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -492,7 +492,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -554,7 +554,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },
@@ -616,7 +616,7 @@
       },
       "syncSettings": {
         "backgroundSyncEnabled": true,
-        "syncIntervalMinutes": 60,
+        "syncIntervalMinutes": 360,
         "syncOnJoin": true,
         "syncOnVerify": true
       },

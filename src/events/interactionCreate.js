@@ -3,6 +3,9 @@ const { Events } = require('discord.js');
 module.exports = {
     name: Events.InteractionCreate,
     async execute(interaction, services) {
+        if (interaction.user && !interaction.user.bot && !interaction.isAutocomplete?.()) {
+            void services.foundationLive?.refresh(interaction.user.id).catch(() => console.warn('[FoundationLive] Refresh unavailable'));
+        }
         if (interaction.isButton()
             && interaction.customId === 'facility_toggle_session_notifications') {
             await interaction.deferReply({ ephemeral: true });

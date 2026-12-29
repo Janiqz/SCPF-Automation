@@ -17,7 +17,9 @@ class FoundationLiveService {
         this.roblox = options.robloxService;
         this.config = options.configManager;
         this.preferences = options.notificationPreferences;
-        this.intervalMs = 180000;
+        this.intervalMs = 30000;
+        this.nextCycle = 0;
+        this.refreshes = new Map();
         this.running = false;
         this.generation = 0;
         this.completed = new Map();
@@ -41,6 +43,22 @@ class FoundationLiveService {
     }
     stop() { this.generation++; clearInterval(this.timer); this.timer = null; }
 
+    async refresh(discord) {
+        if (!this.configured() || !discordId.test(discord) || !this.database?.getVerification(discord)) return;
+        const now = Date.now();
+        if (this.refreshes.get(discord) > now) return;
+        if (this.refreshes.size >= 2000) this.refreshes.delete(this.refreshes.keys().next().value);
+        this.refreshes.set(discord, now + 300000);
+        const generation = this.generation;
+        try {
+            await this.http.post(this.endpoint(), { refresh: discord }, this.request());
+            if (generation === this.generation) await this.poll();
+        } catch {
+            this.refreshes.delete(discord);
+            console.warn('[FoundationLive] Individual refresh held');
+        }
+    }
+
     async check(original, generation) {
         if (generation !== this.generation) throw Error('Worker stopped');
         const { data } = await this.http.post(this.endpoint() + '/check', { id: original.id, token: original.token }, this.request());
@@ -61,19 +79,21 @@ class FoundationLiveService {
         const configs = this.config.getAllServerConfigs();
         if (!Array.isArray(configs) || !configs.length) throw Error('No Discord rank configurations');
         for (const cfg of configs) {
-            await this.check(job, generation);
+            const fresh = await this.check(job, generation);
             const guild = await this.client.guilds.fetch(cfg.guildId);
             let member;
             try { member = await guild.members.fetch(job.discord_id); }
             catch (error) { if (Number(error.code) === 10007) continue; throw error; }
-            const result = await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
+            const main = cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
+            const result = main && Number.isInteger(fresh.payload.mainRank) && fresh.payload.mainRank > 0
+                ? { success: true, rank: fresh.payload.mainRank }
+                : await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
             if (!result.success || !Number.isInteger(result.rank) || result.rank < 0 || result.rank > 255) throw Error('Current Roblox rank unavailable');
             await guild.roles.fetch();
             const bot = await guild.members.fetchMe();
             if (!bot.permissions.has(PermissionFlagsBits.ManageRoles)) throw Error('Missing role permission');
             const rank = result.rank;
             const mapping = cfg.rankMappings?.[String(rank)];
-            const main = cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
             const targetName = mapping?.roleName || (rank === 0 && main ? 'D Class Personnel' : null);
             if (rank > 0 && !targetName) throw Error('Exact Discord rank mapping missing');
             const target = targetName ? guild.roles.cache.find(role => role.name === targetName) : null;
@@ -97,7 +117,8 @@ class FoundationLiveService {
                 return [{ role, add }];
             }).sort((a, b) => Number(b.add) - Number(a.add));
             for (const { role, add } of changes) {
-                await this.check(job, generation);
+                const verified = await this.check(job, generation);
+                if (main && verified.payload.mainRank != null && verified.payload.mainRank !== rank) throw Error('Main rank changed during synchronisation');
                 const current = this.database.getVerification(job.discord_id);
                 if (String(current?.roblox_id) !== job.user_id) throw Error('Identity changed during synchronisation');
                 if (add) await member.roles.add(role, 'Foundation rank reconciliation');
@@ -139,9 +160,11 @@ class FoundationLiveService {
         if (!this.configured() || this.running) return;
         this.running = true;
         const generation = this.generation;
-        if (this.client.notificationPreferences) void require("./NoticePreviews").deliver(this);
+        const cycle = Date.now() >= this.nextCycle;
+        if (cycle) this.nextCycle = Date.now() + 180000;
+        if (cycle && this.client.notificationPreferences) void require("./NoticePreviews").deliver(this);
         try {
-            const { data } = await this.http.get(this.endpoint(), this.request());
+            const { data } = await this.http.get(this.endpoint() + (cycle ? '' : '?queue=only'), this.request());
             if (!Array.isArray(data?.jobs)) throw Error('Invalid live queue');
             for (const job of data.jobs.slice(0, 20)) {
                 if (generation !== this.generation) break;

@@ -147,6 +147,15 @@ test('main guild uses verified panel membership when public Roblox data lags', a
     assert.equal(h.receipts[0].delivered, true);
 });
 
+test('one broken guild does not prevent other guilds syncing and remains retryable', async () => {
+    const h = syncHarness();
+    const cfg = h.service.config.getAllServerConfigs()[0];
+    h.service.config.getAllServerConfigs = () => [{ ...cfg, guildId: 'broken', rankMappings: {} }, cfg];
+    await h.service.poll();
+    assert.equal(h.held.has('new'), true);
+    assert.equal(h.receipts[0].delivered, false);
+});
+
 test('SYNC rejects stale identity, missing mapping and unknown Roblox rank before mutations', async () => {
     for (const opts of [{ differentIdentity: true }, { missingMap: true }, { rank: null }]) {
         const h = syncHarness(opts);

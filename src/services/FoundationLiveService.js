@@ -78,54 +78,65 @@ class FoundationLiveService {
         if (String(verification?.roblox_id) !== job.user_id) throw Error('Verified identity not imported or changed');
         const configs = this.config.getAllServerConfigs();
         if (!Array.isArray(configs) || !configs.length) throw Error('No Discord rank configurations');
+        let held;
         for (const cfg of configs) {
-            const fresh = await this.check(job, generation);
-            const guild = await this.client.guilds.fetch(cfg.guildId);
-            let member;
-            try { member = await guild.members.fetch(job.discord_id); }
-            catch (error) { if (Number(error.code) === 10007) continue; throw error; }
-            const main = cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
-            const result = main && Number.isInteger(fresh.payload.mainRank) && fresh.payload.mainRank > 0
-                ? { success: true, rank: fresh.payload.mainRank }
-                : await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
-            if (!result.success || !Number.isInteger(result.rank) || result.rank < 0 || result.rank > 255) throw Error('Current Roblox rank unavailable');
-            await guild.roles.fetch();
-            const bot = await guild.members.fetchMe();
-            if (!bot.permissions.has(PermissionFlagsBits.ManageRoles)) throw Error('Missing role permission');
-            const rank = result.rank;
-            const mapping = cfg.rankMappings?.[String(rank)];
-            const targetName = mapping?.roleName || (rank === 0 && main ? 'D Class Personnel' : null);
-            if (rank > 0 && !targetName) throw Error('Exact Discord rank mapping missing');
-            const target = targetName ? guild.roles.cache.find(role => role.name === targetName) : null;
-            if (targetName && !target) throw Error('Configured rank role missing');
-            const managedNames = new Set(Object.values(cfg.rankMappings || {}).map(m => m.roleName));
-            if (main) { managedNames.add('D Class Personnel'); managedNames.add('Server Member'); }
-            const wanted = new Set(target ? [target.id] : []);
-            const managed = new Set([...guild.roles.cache.values()].filter(r => managedNames.has(r.name)).map(r => r.id));
-            for (const binding of cfg.roleBindings || []) {
-                const role = guild.roles.cache.get(String(binding.roleId));
-                if (!role) throw Error('Bound role missing');
-                managed.add(role.id);
-                if (Array.isArray(binding.ranks) && binding.ranks.map(Number).includes(rank)) wanted.add(role.id);
+            try {
+                await this.syncGuild(job, generation, cfg);
+            } catch (error) {
+                if (generation !== this.generation) throw error;
+                held ||= error;
             }
-            // Resolve every role before changing any role in this server.
-            const changes = [...managed].flatMap(id => {
-                const role = guild.roles.cache.get(id);
-                const add = wanted.has(id), has = member.roles.cache.has(id);
-                if (add === has) return [];
-                if (!role || role.managed || id === guild.id || bot.roles.highest.position <= role.position) throw Error('Role hierarchy prevents synchronisation');
-                return [{ role, add }];
-            }).sort((a, b) => Number(b.add) - Number(a.add));
-            for (const { role, add } of changes) {
-                const verified = await this.check(job, generation);
-                if (main && verified.payload.mainRank != null && verified.payload.mainRank !== rank) throw Error('Main rank changed during synchronisation');
-                const current = this.database.getVerification(job.discord_id);
-                if (String(current?.roblox_id) !== job.user_id) throw Error('Identity changed during synchronisation');
-                if (add) await member.roles.add(role, 'Foundation rank reconciliation');
-                else await member.roles.remove(role, 'Foundation rank reconciliation');
-            }
-            this.database.setGuildRank(job.discord_id, cfg.guildId, rank);
         }
+        if (held) throw held;
+    }
+
+    async syncGuild(job, generation, cfg) {
+        const fresh = await this.check(job, generation);
+        const guild = await this.client.guilds.fetch(cfg.guildId);
+        let member;
+        try { member = await guild.members.fetch(job.discord_id); }
+        catch (error) { if (Number(error.code) === 10007) return; throw error; }
+        const main = cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
+        const result = main && Number.isInteger(fresh.payload.mainRank) && fresh.payload.mainRank > 0
+            ? { success: true, rank: fresh.payload.mainRank }
+            : await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
+        if (!result.success || !Number.isInteger(result.rank) || result.rank < 0 || result.rank > 255) throw Error('Current Roblox rank unavailable');
+        await guild.roles.fetch();
+        const bot = await guild.members.fetchMe();
+        if (!bot.permissions.has(PermissionFlagsBits.ManageRoles)) throw Error('Missing role permission');
+        const rank = result.rank;
+        const mapping = cfg.rankMappings?.[String(rank)];
+        const targetName = mapping?.roleName || (rank === 0 && main ? 'D Class Personnel' : null);
+        if (rank > 0 && !targetName) throw Error('Exact Discord rank mapping missing');
+        const target = targetName ? guild.roles.cache.find(role => role.name === targetName) : null;
+        if (targetName && !target) throw Error('Configured rank role missing');
+        const managedNames = new Set(Object.values(cfg.rankMappings || {}).map(m => m.roleName));
+        if (main) { managedNames.add('D Class Personnel'); managedNames.add('Server Member'); }
+        const wanted = new Set(target ? [target.id] : []);
+        const managed = new Set([...guild.roles.cache.values()].filter(r => managedNames.has(r.name)).map(r => r.id));
+        for (const binding of cfg.roleBindings || []) {
+            const role = guild.roles.cache.get(String(binding.roleId));
+            if (!role) throw Error('Bound role missing');
+            managed.add(role.id);
+            if (Array.isArray(binding.ranks) && binding.ranks.map(Number).includes(rank)) wanted.add(role.id);
+        }
+        // Resolve every role before changing any role in this server.
+        const changes = [...managed].flatMap(id => {
+            const role = guild.roles.cache.get(id);
+            const add = wanted.has(id), has = member.roles.cache.has(id);
+            if (add === has) return [];
+            if (!role || role.managed || id === guild.id || bot.roles.highest.position <= role.position) throw Error('Role hierarchy prevents synchronisation');
+            return [{ role, add }];
+        }).sort((a, b) => Number(b.add) - Number(a.add));
+        for (const { role, add } of changes) {
+            const verified = await this.check(job, generation);
+            if (main && verified.payload.mainRank != null && verified.payload.mainRank !== rank) throw Error('Main rank changed during synchronisation');
+            const current = this.database.getVerification(job.discord_id);
+            if (String(current?.roblox_id) !== job.user_id) throw Error('Identity changed during synchronisation');
+            if (add) await member.roles.add(role, 'Foundation rank reconciliation');
+            else await member.roles.remove(role, 'Foundation rank reconciliation');
+        }
+        this.database.setGuildRank(job.discord_id, cfg.guildId, rank);
     }
 
     async acknowledge(job, delivered, error) {

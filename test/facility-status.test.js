@@ -98,28 +98,27 @@ function snapshot(overrides = {}) {
 
     assert.strictEqual(summarizeSnapshot(snapshot(), 1_500).level, 'stable');
     const payload = buildMessage(snapshot(), 1_030);
-    const scannerField = payload.embeds[0].toJSON().fields.find(field => field.name === 'Scanners');
-    assert.strictEqual(scannerField.value, '0 / 3 broken');
-    assert.strictEqual(payload.components.length, 1);
-    assert(payload.components[0].toJSON().components[0].url.includes('gameInstanceId=job-id'));
-    assert(payload.components[0].toJSON().components.some(component =>
-        component.custom_id === 'facility_toggle_session_notifications'
-        && component.label === 'Toggle Session Notifications'
-    ));
+    const card = payload.components[0].toJSON();
+    assert.strictEqual(card.accent_color, 0xffffff);
+    assert.strictEqual(payload.flags, require('discord.js').MessageFlags.IsComponentsV2);
+    assert(card.components[0].content.includes('SCP Foundation Authority Notification'));
+    assert(card.components[2].content.includes('0 of 3 broken'));
+    const buttons = card.components.at(-1).components;
+    assert(buttons[0].url.includes('gameInstanceId=job-id'));
+    assert(buttons.some(b => b.custom_id === 'facility_toggle_session_notifications'));
     const lastKnownPayload = buildMessage(snapshot(), 1_500);
     assert.strictEqual(lastKnownPayload.summary.stale, true);
-    assert.strictEqual(lastKnownPayload.summary.level, 'stable');
-    assert(!lastKnownPayload.embeds[0].toJSON().title.includes('Offline'));
-    assert(!lastKnownPayload.components[0].toJSON().components[0].url.includes('gameInstanceId'));
+    const stale = lastKnownPayload.components[0].toJSON().components;
+    assert(stale[0].content.includes('at last report'));
+    assert(!stale.at(-1).components[0].url.includes('gameInstanceId'));
+    assert.deepStrictEqual(payload.allowedMentions, { parse: [] });
     const activityPayload = buildMessage(snapshot(), 1_030, {
         active: true,
         statusLabel: 'Paid Riot Active',
         reason: 'Commissioned event',
         startedAt: 1_020
     });
-    const activityField = activityPayload.embeds[0].toJSON().fields.find(field => field.name === 'Active Activity');
-    assert(activityField.value.includes('Paid Riot Active'));
-
+    assert(activityPayload.components[0].toJSON().components[0].content.includes('Paid Riot Active'));
     const sessionService = new SessionAnnouncementService({}, {}, {}, {
         configPath: require('path').join(__dirname, '../config/activity.json')
     });
@@ -243,8 +242,10 @@ function snapshot(overrides = {}) {
     await lifecycleService.end({ guildId: 'guild', user: { id: 'owner' } });
     assert.strictEqual(endedActivity.active, false);
     assert(endedActivity.deleteAt - endedActivity.endedAt === 30 * 60);
-    assert.strictEqual(editedSession.embeds[0].toJSON().color, 0xffffff);
-    assert.strictEqual(editedSession.embeds[0].toJSON().image.url, 'attachment://ThumbnailCoverAnnouncement.png');
+    const ended = editedSession.components[0].toJSON();
+    assert.strictEqual(ended.accent_color, 0xffffff);
+    assert.deepStrictEqual(editedSession.embeds, []);
+    assert.strictEqual(ended.components.at(-1).items[0].media.url, 'attachment://ThumbnailCoverAnnouncement.png');
     assert.strictEqual(editedSession.files[0].name, 'ThumbnailCoverAnnouncement.png');
     lifecycleService.stopCleanup();
 

@@ -35,7 +35,7 @@ function samples(url){
 function gallery(id,url){
     const cards = samples(url).map(sample=>{
         const card = sample.components[0].toJSON();
-        card.components[0].content=card.components[0].content.replace('SCP Foundation  /  Personnel office','Design preview  /  No action required');
+        card.components[0].content=card.components[0].content.replace(N.heading,N.heading+' · Design preview');
         for (const row of card.components) for (const button of row.components || []) button.disabled=true;
         return card;
     });

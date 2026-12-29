@@ -5,10 +5,11 @@ const department = (url,id,section) => id && id !== 'foundation'
     ? url+'/?department='+encodeURIComponent(id)+(section?'&section='+section:'') : url+'/';
 const sentence = title => /^[^a-z]+$/.test(title) ? title[0]+title.slice(1).toLowerCase() : title;
 
+const heading = 'SCP Foundation Authority Notification';
 function notice(title, lines, label, url, id) {
     const container = new ContainerBuilder().setAccentColor(0xffffff)
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-            ['-# SCP Foundation  /  Personnel office', '### '+clean(title), ...lines.filter(Boolean)].join('\n').slice(0,3000)));
+            ['-# '+heading, '### '+clean(title), ...lines.filter(Boolean)].join('\n').slice(0,3000)));
     if (label && /^https:\/\//.test(url)) container.addActionRowComponents(new ActionRowBuilder().addComponents(
         new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(url).setLabel(label)
     ));
@@ -82,4 +83,4 @@ function host(type,title,status,time,url,row){
     if (row) message.components[0].addActionRowComponents(row);
     return message;
 }
-module.exports = {host,notice,live,quota,court,security,leave,application,verification,rank,session,categories,courtTitles,securityTitles,leaveTitles};
+module.exports = {heading,host,notice,live,quota,court,security,leave,application,verification,rank,session,categories,courtTitles,securityTitles,leaveTitles};

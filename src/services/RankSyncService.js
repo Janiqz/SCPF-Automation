@@ -547,6 +547,7 @@ class RankSyncService {
 
                 if (
                     profileResult.success &&
+                    this.db.getVerification(discordId)?.roblox_id === verification.roblox_id &&
                     profileResult.username &&
                     profileResult.username !==
                         robloxUsername
@@ -581,19 +582,12 @@ class RankSyncService {
                     serverConfig.robloxGroupId
                 );
 
-            if (!rankResult.success) {
-                if (
-                    this.isMainScpGuild(
-                        guildId
-                    )
-                ) {
-                    await this.syncServerMemberState(
-                        member,
-                        robloxUsername,
-                        'Roblox group rank could not be confirmed'
-                    );
-                }
-
+            if (this.db.getVerification(discordId)?.roblox_id !== verification.roblox_id) {
+                return { success: false, error: 'Verified account changed' };
+            }
+            if (!rankResult.success || !Number.isInteger(rankResult.rank)
+                || rankResult.rank < 0 || rankResult.rank > 255
+                || (rankResult.rank > 0 && (!rankResult.roleName || rankResult.roleName === '@everyone'))) {
                 return {
                     success: false,
                     error:
@@ -617,6 +611,14 @@ class RankSyncService {
                 roleName === '@everyone';
 
             if (isGuest) {
+                // A confirmed departure must also revoke the old mapped rank.
+                const mapped = this.config.getAllRoleNames(guildId);
+                const obsolete = member.roles.cache.filter(role =>
+                    mapped.includes(role.name) && !(this.isMainScpGuild(guildId) && role.name === this.serverMemberRoleName)
+                );
+                for (const role of obsolete.values()) {
+                    await member.roles.remove(role, 'Confirmed Roblox group departure');
+                }
                 const boundRoleResult = await this.syncBoundRoles(
                     member,
                     serverConfig,
@@ -630,6 +632,9 @@ class RankSyncService {
                         'User is verified but is not currently in the Roblox group'
                     );
 
+                if (!boundRoleResult.success || !guestResult.success) {
+                    return { success: false, error: guestResult.error || 'Failed to update grouped rank roles' };
+                }
                 this.db.setGuildRank(
                     discordId,
                     guildId,
@@ -647,7 +652,7 @@ class RankSyncService {
                     previousRank:
                         currentRank,
                     rolesUpdated:
-                        guestResult.roleUpdated ||
+                        obsolete.size > 0 || guestResult.roleUpdated ||
                         boundRoleResult.updated ||
                         false,
                     nicknameUpdated:
@@ -677,12 +682,6 @@ class RankSyncService {
             // UPDATE STORED RANK
             // ========================================================
 
-            this.db.setGuildRank(
-                discordId,
-                guildId,
-                currentRank
-            );
-
             // ========================================================
             // NORMAL ROLE SYNC
             // ========================================================
@@ -693,6 +692,8 @@ class RankSyncService {
                     serverConfig,
                     currentRank
                 );
+            if (!roleResult.success) return roleResult;
+            this.db.setGuildRank(discordId, guildId, currentRank);
 
             // ========================================================
             // REMOVE SERVER MEMBER ROLE
@@ -983,18 +984,13 @@ class RankSyncService {
         rank
     ) {
         try {
-            const rankMapping =
-                this.config.getRankMapping(
-                    member.guild.id,
-                    rank
-                );
+            const rankMapping = serverConfig.rankMappings?.[String(rank)];
 
             if (!rankMapping) {
                 return {
-                    success: true,
+                    success: false,
                     updated: false,
-                    reason:
-                        'No rank mapping found'
+                    error: 'No exact rank mapping found'
                 };
             }
 

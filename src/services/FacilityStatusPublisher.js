@@ -1,15 +1,12 @@
 const {
     ActionRowBuilder,
     ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder
+    ButtonStyle
 } = require('discord.js');
+const Site = require('./SiteFeed');
 const activityConfig = require('../../config/activity.json');
 const { resolveEmbedImage } = require('../utils/embedImage');
 
-const CRITICAL_COLOUR = 0xd9363e;
-const DEGRADED_COLOUR = 0xe6a817;
-const STABLE_COLOUR = 0x2fa866;
 const DEFAULT_REFRESH_MS = 30 * 1000;
 const DEFAULT_STALE_SECONDS = 120;
 const ALERT_COOLDOWN_SECONDS = 30 * 60;
@@ -117,64 +114,13 @@ function formatAlarmName(panelId) {
 
 function buildMessage(snapshot, nowSeconds, activity) {
     const summary = summarizeSnapshot(snapshot, nowSeconds);
-    const styles = {
-        stable: { colour: STABLE_COLOUR, title: 'Facility Stable', icon: '🟢' },
-        degraded: { colour: DEGRADED_COLOUR, title: 'Facility Degraded', icon: '🟡' },
-        critical: { colour: CRITICAL_COLOUR, title: 'Facility Emergency', icon: '🔴' }
-    };
-    const style = styles[summary.level];
-    const activeIncidents = [
-        ...summary.scps.breached.map(name => `${name} breached`),
-        ...summary.scps.incidents
-    ];
-    const scpValue = activeIncidents.length
-        ? `⚠️ ${activeIncidents.join(', ')}`
-        : `${summary.scps.tracked.length} tracked • all contained`;
-    const alarmValue = summary.activeAlarm ? `🚨 ${formatAlarmName(summary.activeAlarm)}` : 'No active alarm';
-    const updatedText = Number.isFinite(summary.age)
-        ? `<t:${summary.updatedAt}:R>`
-        : 'Waiting for first live save';
-
-    const embed = new EmbedBuilder()
-        .setColor(style.colour)
-        .setTitle(`${style.icon} Area 37 • ${style.title}`)
-        .setDescription('Latest canonical Area 37 state. This remains in effect until a live server reports a change.')
-        .addFields(
-            { name: 'Personnel', value: `${summary.playerCount} online`, inline: true },
-            { name: 'SCP Containment', value: scpValue, inline: true },
-            { name: 'Alarm', value: alarmValue, inline: true },
-            { name: 'Lighting', value: `${summary.brokenLights}${summary.totalLights ? ` / ${summary.totalLights}` : ''} broken`, inline: true },
-            { name: 'Cafeteria', value: summary.capacity ? `${summary.stock} / ${summary.capacity} stocked` : 'No stock data', inline: true },
-            { name: 'Elevators', value: `${summary.brokenElevators} broken • ${summary.disabledElevators} disabled • ${summary.totalElevators} tracked`, inline: true },
-            { name: 'Scanners', value: `${summary.brokenScanners}${summary.totalScanners ? ` / ${summary.totalScanners}` : ''} broken`, inline: true },
-            { name: 'Last update', value: updatedText, inline: false }
-        )
-        .setFooter({ text: 'Area 37 Facility Status • updates automatically' })
-        .setTimestamp(new Date(summary.updatedAt > 0 ? summary.updatedAt * 1000 : Date.now()));
-
-    if (activity && activity.active === true) {
-        embed.addFields({
-            name: 'Active Activity',
-            value: `**${activity.statusLabel || activity.displayName || activity.type}**\n${activity.reason || 'No reason provided.'}\nStarted <t:${numeric(activity.startedAt)}:R>`,
-            inline: false
-        });
-    }
-    if (summary.paidRiot.active) {
-        embed.addFields({
-            name: 'Paid Riot',
-            value: `**Active**${summary.paidRiot.endsAt ? ` • ends <t:${summary.paidRiot.endsAt}:R>` : ''}`,
-            inline: false
-        });
-    }
-
-    const components = [];
     const actionRow = new ActionRowBuilder();
     if (summary.placeId) {
         const joinUrl = summary.stale || !summary.jobId
             ? `https://www.roblox.com/games/start?placeId=${encodeURIComponent(summary.placeId)}`
             : `https://www.roblox.com/games/start?placeId=${encodeURIComponent(summary.placeId)}&gameInstanceId=${encodeURIComponent(summary.jobId)}`;
         actionRow.addComponents(
-            new ButtonBuilder().setLabel('Join Facility').setStyle(ButtonStyle.Link).setURL(joinUrl)
+            new ButtonBuilder().setLabel('Join Area 37').setStyle(ButtonStyle.Link).setURL(joinUrl)
         );
     }
     if (typeof activityConfig.subscriberRoleId === 'string'
@@ -182,14 +128,11 @@ function buildMessage(snapshot, nowSeconds, activity) {
         actionRow.addComponents(
             new ButtonBuilder()
                 .setCustomId('facility_toggle_session_notifications')
-                .setLabel('Toggle Session Notifications')
+                .setLabel('Toggle session alerts')
                 .setStyle(ButtonStyle.Secondary)
         );
     }
-    if (actionRow.components.length > 0) {
-        components.push(actionRow);
-    }
-    return { embeds: [embed], components, summary };
+    return { ...Site.feed(summary, activity, formatAlarmName(summary.activeAlarm), actionRow), summary };
 }
 
 class FacilityStatusPublisher {
@@ -314,31 +257,24 @@ class FacilityStatusPublisher {
 
     async findStatusMessage(channel, messageId) {
         if (messageId) {
-            try { return await channel.messages.fetch(messageId); } catch (_) { /* discover below */ }
+            try { return await channel.messages.fetch(messageId); }
+            catch (error) { if (Number(error.code) !== 10008) throw error; }
         }
-        try {
-            const recentMessages = await channel.messages.fetch({ limit: 50 });
-            return recentMessages.find(candidate =>
-                candidate.author.id === this.client.user.id
-                && candidate.embeds.some(embed =>
-                    embed.footer && embed.footer.text === 'Area 37 Facility Status • updates automatically'
-                )
-            ) || null;
-        } catch (_) {
-            return null;
-        }
+        const recent = await channel.messages.fetch({ limit: 50 });
+        return recent.find(candidate => candidate.author.id === this.client.user.id && (
+            candidate.embeds?.some(embed => embed.footer?.text === 'Area 37 Facility Status • updates automatically')
+            || candidate.components?.some(box => box.components?.[0]?.content?.includes('## '+Site.marker+'\n'))
+        )) || null;
     }
 
     async publish(config, snapshot) {
         const settings = config.facilityStatus;
         const channel = await this.client.channels.fetch(settings.channelId);
         if (!channel || !channel.isTextBased()) throw new Error('Configured facility channel is unavailable.');
-        const payload = buildMessage(snapshot, undefined, settings.activity);
+        const { summary, ...payload } = buildMessage(snapshot, undefined, settings.activity);
         let message = await this.findStatusMessage(channel, settings.messageId);
-        if (message) await message.edit({ embeds: payload.embeds, components: payload.components });
-        else {
-            message = await channel.send({ embeds: payload.embeds, components: payload.components });
-        }
+        if (message) await message.edit(Site.edit(payload));
+        else message = await channel.send(payload);
         if (settings.messageId !== message.id) {
             settings.messageId = message.id;
             this.configManager.addOrUpdateServer(config);
@@ -346,43 +282,28 @@ class FacilityStatusPublisher {
         this.persistMessage(config, true);
 
         const previousLevel = this.observedLevels.get(config.guildId);
-        this.observedLevels.set(config.guildId, payload.summary.level);
+        if (!summary.stale) this.observedLevels.set(config.guildId, summary.level);
         const now = Math.floor(Date.now() / 1000);
         const cooldownPassed = now - numeric(settings.lastAlertAt) >= ALERT_COOLDOWN_SECONDS;
-        if (settings.alertEveryone === true && previousLevel && previousLevel !== 'critical'
-            && payload.summary.level === 'critical' && cooldownPassed) {
-            const alertConfig = activityConfig.facilityAlerts && activityConfig.facilityAlerts.critical || {};
-            const mention = buildConfiguredMention(alertConfig);
-            const message = String(alertConfig.message || 'Facility stability has reached **critical**. Review the live status above.');
-            await channel.send({
-                content: [mention.content, message].filter(Boolean).join(' '),
-                allowedMentions: mention.allowedMentions
-            });
+        if (!summary.stale && settings.alertEveryone === true && previousLevel && previousLevel !== 'critical'
+            && summary.level === 'critical' && cooldownPassed) {
+            const alertConfig = activityConfig.facilityAlerts?.critical || {};
+            await channel.send(Site.card({ title: 'Area 37 emergency',
+                body: String(alertConfig.message || 'Check the site feed for current alarms.'),
+                mention: buildConfiguredMention(alertConfig) }));
             settings.lastAlertAt = now;
             this.configManager.addOrUpdateServer(config);
         }
-        if (payload.summary.paidRiot.active
-            && numeric(settings.lastPaidRiotEndsAt) !== payload.summary.paidRiot.endsAt) {
+        if (!summary.stale && summary.paidRiot.active
+            && numeric(settings.lastPaidRiotEndsAt) !== summary.paidRiot.endsAt) {
             const riotConfig = activityConfig.paidRiotAlert || {};
-            const mention = buildConfiguredMention(riotConfig);
-            const embedConfig = activityConfig.sessionEmbed || {};
-            const banner = resolveEmbedImage(embedConfig);
-            const riotEmbed = new EmbedBuilder()
-                .setColor(Number(embedConfig.colour) || 0xffffff)
-                .setTitle(String(riotConfig.title || 'Paid Riot Initiated'))
-                .setDescription(String(riotConfig.description || 'A paid riot is now active at Area 37.'))
-                .setTimestamp();
-            if (banner.url) riotEmbed.setImage(banner.url);
-            await channel.send({
-                content: mention.content || undefined,
-                allowedMentions: mention.allowedMentions,
-                embeds: [riotEmbed],
-                files: banner.files
-            });
-            settings.lastPaidRiotEndsAt = payload.summary.paidRiot.endsAt;
+            await channel.send(Site.card({ title: riotConfig.title || 'Paid riot underway',
+                body: riotConfig.description || 'A paid riot is now active at Area 37.',
+                mention: buildConfiguredMention(riotConfig), banner: resolveEmbedImage(activityConfig.sessionEmbed || {}) }));
+            settings.lastPaidRiotEndsAt = summary.paidRiot.endsAt;
             this.configManager.addOrUpdateServer(config);
         }
-        return payload.summary;
+        return summary;
     }
 
     async setup(interaction, channel, alertEveryone) {
@@ -390,14 +311,13 @@ class FacilityStatusPublisher {
         if (!config) throw new Error('This Discord server has no bot configuration yet.');
         const previousSettings = config.facilityStatus ? { ...config.facilityStatus } : null;
         const snapshot = await this.stateService.fetchSnapshot();
-        const payload = buildMessage(snapshot, undefined, config.facilityStatus && config.facilityStatus.activity);
-        let sent = null;
-        if (previousSettings && previousSettings.channelId === channel.id) {
-            sent = await this.findStatusMessage(channel, previousSettings.messageId);
-        }
-        if (sent) await sent.edit({ embeds: payload.embeds, components: payload.components });
-        else sent = await channel.send({ embeds: payload.embeds, components: payload.components });
+        const { summary, ...payload } = buildMessage(snapshot, undefined, previousSettings?.activity);
+        const existing = previousSettings?.channelId === channel.id
+            ? await this.findStatusMessage(channel, previousSettings.messageId) : null;
+        const sent = existing || await channel.send(payload);
+        if (existing) await existing.edit(Site.edit(payload));
         config.facilityStatus = {
+            ...previousSettings,
             enabled: true,
             channelId: channel.id,
             messageId: sent.id,
@@ -406,7 +326,8 @@ class FacilityStatusPublisher {
         };
         const result = this.configManager.addOrUpdateServer(config);
         if (!result.success) {
-            await sent.delete().catch(() => {});
+            if (!existing) await sent.delete().catch(() => {});
+            config.facilityStatus = previousSettings;
             throw new Error(`Could not save facility configuration: ${result.error}`);
         }
         this.persistMessage(config, true);
@@ -422,7 +343,7 @@ class FacilityStatusPublisher {
                 console.warn('[FacilityStatus] Could not remove the old channel embed:', error.message);
             }
         }
-        this.observedLevels.set(interaction.guildId, summarizeSnapshot(snapshot).level);
+        this.observedLevels.set(interaction.guildId, summary.level);
         this.lastSnapshot = snapshot;
         return sent;
     }
@@ -447,12 +368,9 @@ class FacilityStatusPublisher {
             const channel = await this.client.channels.fetch(settings.channelId);
             if (channel && channel.isTextBased() && settings.messageId) {
                 const message = await channel.messages.fetch(settings.messageId);
-                const embed = new EmbedBuilder()
-                    .setColor(0x69707d)
-                    .setTitle('⚫ Area 37 • Facility Feed Disabled')
-                    .setDescription('Live facility reporting was disabled by the Discord server owner.')
-                    .setTimestamp();
-                await message.edit({ embeds: [embed], components: [] });
+                await message.edit(Site.edit(Site.card({
+                    title: 'Area 37 · Feed paused', body: 'The server owner has turned off live site updates.'
+                })));
             }
         } catch (error) {
             console.warn('[FacilityStatus] Could not mark the old message as disabled:', error.message);

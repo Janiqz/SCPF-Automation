@@ -207,19 +207,18 @@ class RobloxService {
                 );
             });
 
-            if (result.data && result.data.data) {
-                // Find the specific group in the user's groups
-                const groupData = result.data.data.find(g => g.group.id === parseInt(groupId));
-                
-                if (groupData && groupData.role) {
-                    return {
-                        success: true,
-                        rank: groupData.role.rank,
-                        roleName: groupData.role.name
-                    };
-                }
+            const groups = result.data?.data;
+            if (!Array.isArray(groups) || groups.some(g => !Number.isSafeInteger(g?.group?.id))) {
+                return { success: false, error: 'Incomplete group list' };
             }
-
+            const group = groups.find(g => g.group.id === Number(groupId));
+            if (group) {
+                const role = group.role;
+                if (!Number.isInteger(role?.rank) || role.rank < 1 || role.rank > 255 || !role.name || role.name === '@everyone') {
+                    return { success: false, error: 'Invalid Roblox role' };
+                }
+                return { success: true, rank: role.rank, roleName: role.name };
+            }
             // User not in group
             return {
                 success: true,
@@ -229,15 +228,6 @@ class RobloxService {
         } catch (error) {
             const statusCode = error.response?.status;
             
-            // 400 or 404 typically means user is not in the group
-            if (statusCode === 400 || statusCode === 404) {
-                return {
-                    success: true,
-                    rank: 0,
-                    roleName: 'Guest'
-                };
-            }
-
             console.error('[RobloxService] Error getting user rank:', {
                 status: statusCode,
                 userId: userId,

@@ -4,9 +4,9 @@ const path = require('path');
 const {
     ActionRowBuilder,
     ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder
+    ButtonStyle
 } = require('discord.js');
+const Site = require('./SiteFeed');
 const { resolveEmbedImage } = require('../utils/embedImage');
 
 class SessionAnnouncementService {
@@ -296,31 +296,15 @@ class SessionAnnouncementService {
         const mention = this.buildMention(template);
         const embedConfig = activityConfig.sessionEmbed || {};
         const banner = resolveEmbedImage(embedConfig);
-        const embed = new EmbedBuilder()
-            .setColor(Number(embedConfig.colour) || 0xffffff)
-            .setTitle(this.render(template.startTitle, context))
-            .setDescription(this.render(template.startDescription, context))
-            .addFields(
-                { name: 'Reason', value: reason },
-                { name: 'Started by', value: `<@${interaction.user.id}>`, inline: true },
-                { name: 'Started', value: `<t:${now}:R>`, inline: true }
-            )
-            .setTimestamp();
-        if (banner.url) embed.setImage(banner.url);
-        const components = [];
         const statusUrl = this.getStatusUrl(interaction.guildId, settings);
-        if (statusUrl) {
-            components.push(new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setLabel('View Live Facility Status').setStyle(ButtonStyle.Link).setURL(statusUrl)
-            ));
-        }
-        const announcement = await channel.send({
-            content: mention.content || undefined,
-            allowedMentions: mention.allowedMentions,
-            embeds: [embed],
-            components,
-            files: banner.files
-        });
+        const row = statusUrl && new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setLabel('Open site feed').setStyle(ButtonStyle.Link).setURL(statusUrl)
+        );
+        const announcement = await channel.send(Site.card({
+            title: this.render(template.startTitle, context), body: this.render(template.startDescription, context),
+            detail: Site.clean(reason)+'\n-# Hosted by <@'+interaction.user.id+'> · Started <t:'+now+':R>',
+            mention, banner, row
+        }));
         settings.activity.announcementChannelId = channel.id;
         settings.activity.announcementMessageId = announcement.id;
         const saveAnnouncement = this.configManager.addOrUpdateServer(serverConfig);
@@ -362,21 +346,12 @@ class SessionAnnouncementService {
                 userId: interaction.user.id,
                 displayName: activity.displayName
             };
-            const embed = new EmbedBuilder()
-                .setColor(Number(embedConfig.colour) || 0xffffff)
-                .setTitle(this.render(template.endTitle || 'Area 37 Session Ended', context))
-                .setDescription(this.render(template.endDescription || 'The active session has concluded.', context))
-                .setTimestamp();
-            if (banner.url) embed.setImage(banner.url);
             const announcement = await channel.messages.fetch(activity.announcementMessageId);
-            await announcement.edit({
-                content: null,
-                embeds: [embed],
-                components: [],
-                allowedMentions: { parse: [], roles: [] },
-                attachments: [],
-                files: banner.files
-            });
+            await announcement.edit(Site.edit(Site.card({
+                title: this.render(template.endTitle || 'Area 37 session ended', context),
+                body: this.render(template.endDescription || 'Thanks for joining us at Area 37.', context),
+                banner
+            })));
         }
         this.scheduleDeletion(interaction.guildId, activity);
         await this.facilityStatus.refreshGuild(interaction.guildId).catch(error => {

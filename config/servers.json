@@ -60,9 +60,9 @@
           "roleName": "Developer",
           "nicknamePrefix": "[DEV] "
         },
-         "13": {
+        "255": {
           "roleName": "The Administrator",
-          "nicknamePrefix": "[TA] "
+          "nicknamePrefix": "[O5-1] "
         }
       },
       "syncSettings": {

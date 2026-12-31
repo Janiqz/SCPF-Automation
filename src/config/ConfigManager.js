@@ -23,6 +23,12 @@ class ConfigManager {
 
             if (config.servers && Array.isArray(config.servers)) {
                 config.servers.forEach(server => {
+                    // Also migrate hosted copies of servers.json using the old owner rank.
+                    if (String(server.robloxGroupId)==='5458485' && server.rankMappings) {
+                        const mappings = server.rankMappings;
+                        if (mappings['13']?.roleName === 'The Administrator') delete mappings['13'];
+                        mappings['255'] = {roleName:'The Administrator',nicknamePrefix:'[O5-1] '};
+                    }
                     this.servers.set(server.guildId, server);
                 });
                 console.log(`[ConfigManager] Loaded ${this.servers.size} server configurations`);

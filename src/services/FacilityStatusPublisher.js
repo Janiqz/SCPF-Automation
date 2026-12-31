@@ -273,7 +273,15 @@ class FacilityStatusPublisher {
         if (!channel || !channel.isTextBased()) throw new Error('Configured facility channel is unavailable.');
         const { summary, ...payload } = buildMessage(snapshot, undefined, settings.activity);
         let message = await this.findStatusMessage(channel, settings.messageId);
-        if (message) await message.edit(Site.edit(payload));
+        if (message) {
+            const edited = Site.edit(payload);
+            const cover = message.attachments?.find?.(a => a.name === 'ThumbnailCoverAnnouncement.png');
+            if (cover) {
+                edited.attachments = [cover];
+                delete edited.files;
+            }
+            await message.edit(edited);
+        }
         else message = await channel.send(payload);
         if (settings.messageId !== message.id) {
             settings.messageId = message.id;

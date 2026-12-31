@@ -1,4 +1,5 @@
 const axios = require('axios');
+const {PermissionFlagsBits} = require('discord.js');
 const Site = require('./SiteFeed');
 const roles = require('../../config/departmentRoles.json');
 const lifetime = 1800;
@@ -29,13 +30,14 @@ function incidents(s, now) {
     return list;
 }
 
-function notice(kind, [title, body], now) {
+function notice(kind, [title, body], now, exercise=false) {
     const ids = routes[kind].map(key => roles[key]);
     if (ids.some(id => !/^\d{16,20}$/.test(id))) throw Error('Missing incident role for '+kind);
     return Site.card({
-        title, body, accent: {medical:0x509ddd, stock:0xd59245, damage:0xeab047}[kind] || 0xcd5353,
+        title:exercise?'TEST · '+title:title, body:exercise?'**Exercise only. No response required.**\n'+body:body,
+        accent: {medical:0x509ddd, stock:0xd59245, damage:0xeab047}[kind] || 0xcd5353,
         mention: {content: ids.map(id => '<@&'+id+'>').join(' '), allowedMentions:{parse:[], roles:ids}},
-        detail:'[Respond at Area 37](https://www.roblox.com/games/5161073653/Area-37-Reimagined)\n-# Auto-deletes after 30 minutes · <t:'+(now+lifetime)+':R>'
+        detail:(exercise?'Area 37  /  Communications exercise':'[Respond at Area 37](https://www.roblox.com/games/5161073653/Area-37-Reimagined)')+'\n-# Auto-deletes after 30 minutes · <t:'+(now+lifetime)+':R>'
     });
 }
 
@@ -72,13 +74,51 @@ class IncidentDispatch {
             this.save();
         }
     }
-    async raid(now) {
+    async drill(config,issued,now) {
+        if (!this.db?.db || config.guildId !== '1145951510807720006') throw Error('Drill requires main guild and persistent storage');
+        if (this.state.exercise?.issued===issued) return this.state.exercise;
+        const result={issued,status:'unavailable',receipt:[]};
+        this.state.exercise=result;
+        this.save();
+        const examples={
+            raid:['External raid','Simulated incursion at the perimeter.'],
+            riot:['Paid Class-D riot','Simulated disturbance in Class-D containment.'],
+            breach:['Containment breach','Simulated loss of containment in Sector 3.'],
+            damage:['Site integrity','Simulated critical infrastructure damage.'],
+            stock:['Restock needed','Simulated depletion of cafeteria supplies.'],
+            medical:['Medical response','Simulated multiple casualties within one minute.']
+        };
+        try {
+            for(const [kind,info] of Object.entries(examples)) {
+                const channel=await this.client.channels.fetch(config.facilityStatus.channelId,{force:true});
+                if (channel.guildId!==config.guildId || !channel.isTextBased() ||
+                    channel.permissionsFor(channel.guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel)!==false) {
+                    result.status='private-required';
+                    break;
+                }
+                const msg=await channel.send({...notice(kind,info,now,true),nonce:'a37'+issued+kind,enforceNonce:true});
+                result.receipt.push(msg.id);
+                this.state.deletions[msg.id]={channel:channel.id,until:now+lifetime};
+                result.status=result.receipt.length===6?'complete':'partial';
+                this.save();
+            }
+        } catch(e) { console.warn('[Incident] Exercise interrupted',e.message); }
+        this.save();
+        return result;
+    }
+    async raid(now,config) {
         const url = (process.env.QUOTA_API_URL||'').replace(/\/+$/, '');
         const secret = process.env.QUOTA_BOT_SECRET;
         if (!url || !secret) return 0;
         const {data} = await axios.get(url+'/api/internal/raid',{
             headers:{Authorization:'Bearer '+secret},timeout:5000,maxRedirects:0
         });
+        if (Number.isSafeInteger(data.drill) && data.drill>now-300 && data.drill<=now) {
+            const result=await this.drill(config,data.drill,now);
+            await axios.post(url+'/api/internal/raid',result,{
+                headers:{Authorization:'Bearer '+secret},timeout:5000,maxRedirects:0
+            });
+        }
         return data.issued > now-300 && data.issued <= now ? data.issued : 0;
     }
     async run(config, summary, now = Math.floor(Date.now()/1000)) {
@@ -94,7 +134,7 @@ class IncidentDispatch {
                     if (!list[kind]) { delete active[kind]; this.save(); }
                 }
             }
-            const issued = await this.raid(now).catch(e => {
+            const issued = await this.raid(now,config).catch(e => {
                 console.warn('[Incident] Raid check failed',e.message);
                 return 0;
             });

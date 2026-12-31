@@ -101,15 +101,18 @@ function snapshot(overrides = {}) {
     assert.strictEqual(card.accent_color, 0xffffff);
     assert.strictEqual(payload.flags, require('discord.js').MessageFlags.IsComponentsV2);
     assert(card.components[0].content.includes('SCP Foundation Authority Notification'));
-    assert(card.components[2].content.includes('0 of 3 broken'));
-    const buttons = card.components.at(-1).components;
+    const sections = payload.components.map(box=>box.toJSON());
+    assert.equal(sections.length,6);
+    assert(sections[2].components[0].content.includes('3 of 3 operational'));
+    assert.equal(payload.files[0].name,'ThumbnailCoverAnnouncement.png');
+    const buttons = sections.at(-1).components[1].components;
     assert(buttons[0].url.includes('gameInstanceId=job-id'));
     assert(buttons.some(b => b.custom_id === 'facility_toggle_session_notifications'));
     const lastKnownPayload = buildMessage(snapshot(), 1_500);
     assert.strictEqual(lastKnownPayload.summary.stale, true);
     const stale = lastKnownPayload.components[0].toJSON().components;
     assert(stale[0].content.includes('at last report'));
-    assert(!stale.at(-1).components[0].url.includes('gameInstanceId'));
+    assert(!lastKnownPayload.components.at(-1).toJSON().components[1].components[0].url.includes('gameInstanceId'));
     assert.deepStrictEqual(payload.allowedMentions, { parse: [] });
     const activityPayload = buildMessage(snapshot(), 1_030, {
         active: true,
@@ -117,7 +120,7 @@ function snapshot(overrides = {}) {
         reason: 'Commissioned event',
         startedAt: 1_020
     });
-    assert(activityPayload.components[0].toJSON().components[0].content.includes('Paid Riot Active'));
+    assert(activityPayload.components.at(-1).toJSON().components[0].content.includes('Paid Riot Active'));
     const sessionService = new SessionAnnouncementService({}, {}, {}, {
         configPath: require('path').join(__dirname, '../config/activity.json')
     });

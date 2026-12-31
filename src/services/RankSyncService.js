@@ -19,12 +19,8 @@ class RankSyncService {
         // Example:
         // Rank 3  -> [L-0] Username
         // Rank 4  -> [L-1] Username
-        // Rank 10 -> [O5-#] Username
-        //
-        // IMPORTANT:
-        // O5 nicknames containing [O5-#] are special.
-        // The # is manually assigned and therefore MUST NOT be
-        // automatically overwritten during background rank syncs.
+        // Rank 10 derives its number from the verified Overseer appointment.
+        // Rank 255 is the Administrator, O5-1.
         //
         this.mainScpGuildId =
             process.env.MAIN_SCP_GUILD_ID || null;
@@ -753,29 +749,12 @@ class RankSyncService {
             }
 
             // ========================================================
-            // NORMAL / SPECIAL NICKNAME SYNC
-            // ========================================================
-            //
-            // updateNickname is TRUE for explicit verification/update.
-            //
-            // updateNickname is FALSE for background synchronization.
-            //
-            // This is what prevents:
-            //
-            // [O5-3] Username
-            //
-            // from being changed back to:
-            //
-            // [O5-#] Username
-            //
-            // during background rank syncing.
-            //
-            // The same protection applies to:
-            //
-            // [TIMEZONE] Username
-            //
-            // ========================================================
-
+            // Use the same verified membership snapshot as role reconciliation.
+            let seat = null;
+            if (this.isMainScpGuild(guildId)) {
+                try { seat = DepartmentRoles.councilPrefix(currentRank,rankResult.groups); }
+                catch { /* Preserve the nickname when the snapshot is incomplete. */ }
+            }
             const nicknameResult =
                 await this.syncNickname(
                     member,
@@ -783,7 +762,7 @@ class RankSyncService {
                     robloxUsername,
                     currentRank,
                     {
-                        updateNickname
+                        updateNickname, seat
                     }
                 );
 
@@ -838,8 +817,9 @@ class RankSyncService {
                 rolesUpdated:
                     roleResult.updated || !!departments?.updated,
                 departments,
-                nicknameUpdated:
-                    nicknameResult.updated,
+                nicknameUpdated: nicknameResult.updated,
+                nicknameIssue: nicknameResult.error || nicknameResult.reason,
+                suggestedNickname: seat ? seat + robloxUsername : null,
                 guest:
                     false
             };
@@ -1236,35 +1216,10 @@ class RankSyncService {
                 };
             }
 
-            const nicknamePrefix =
-                typeof rankMapping.nicknamePrefix === 'string'
-                    ? rankMapping.nicknamePrefix
-                    : '';
-
-            // ========================================================
-            // SPECIAL NICKNAME PROTECTION
-            // ========================================================
-            //
-            // O5:
-            //
-            // [O5-#] Username
-            //
-            // The # is manually assigned.
-            //
-            // Department:
-            //
-            // [TIMEZONE] Username
-            //
-            // The timezone is manually assigned.
-            //
-            // During background sync, do NOTHING to these
-            // nicknames.
-            //
-            // During /verify or another explicit update, allow
-            // the nickname to be set.
-            //
-            // ========================================================
-
+            const nicknamePrefix = options.seat || rankMapping.nicknamePrefix || '';
+            if (this.isO5NicknamePrefix(nicknamePrefix)) {
+                return {success:true,updated:false,reason:'No unique department Overseer seat confirmed'};
+            }
             const manuallyControlled =
                 this.isManuallyControlledNickname(
                     nicknamePrefix

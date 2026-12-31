@@ -1,7 +1,7 @@
 const ids = require('../../config/departmentRoles.json');
 const Notices = require('./Notices');
 
-// The panel treats rank 1 as a fallback awaiting admission.
+// Rank 1 is reserved for suspended / inactive members.
 const groups = { mtf:5459069, sd:5459441, ec:5460476, iia:6459529, et:6448879,
     md:6648925, dea:5465286, ld:8441931, csd:5464330 };
 
@@ -21,6 +21,17 @@ function readRanks(snapshot) {
     return ranks;
 }
 
+const seats = {dea:2,ld:3,csd:4,iia:5,ec:6,md:7,et:8,sd:9,mtf:10};
+function councilPrefix(rank, snapshot) {
+    if (rank === 255) return '[O5-1] ';
+    if (rank !== 10) return null;
+    const ranks = readRanks(snapshot);
+    const held = Object.keys(seats).filter(key =>
+        ranks[key]?.rank > 2 && ranks[key].name.trim().toLowerCase() === 'overseer');
+    // Multiple appointments do not establish a primary seat.
+    return held.length === 1 ? '[O5-'+seats[held[0]]+'] ' : null;
+}
+
 async function reconcile(db, member, account, snapshot, notifiedGroup) {
     const id = member.id, guild = member.guild;
     const verified = () => db.getVerification(id)?.roblox_id;
@@ -28,7 +39,7 @@ async function reconcile(db, member, account, snapshot, notifiedGroup) {
     const ranks = account && snapshot ? readRanks(snapshot) : {};
     if (account && !snapshot && enabled()) throw Error('Department memberships unavailable');
     const subscribed = enabled();
-    const wanted = Object.keys(ids).filter(key => subscribed && ranks[key]?.rank > 1);
+    const wanted = Object.keys(ids).filter(key => subscribed && ranks[key]?.rank > 1 && !/^suspended$/i.test(ranks[key].name.trim()));
     const failed = [];
     let updated = false;
     // Only touch the explicit notification IDs. Remove stale subscriptions first.
@@ -67,4 +78,4 @@ async function reconcile(db, member, account, snapshot, notifiedGroup) {
     return {updated, subscribed, count:wanted.length};
 }
 
-module.exports = {readRanks, reconcile, reserved:new Set(Object.values(ids))};
+module.exports = {councilPrefix, readRanks, reconcile, reserved:new Set(Object.values(ids))};

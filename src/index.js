@@ -38,6 +38,7 @@ const NotificationPreferenceService = require('./services/NotificationPreference
 // AGE ROLE CONFIGURATION
 // ============================================================
 
+const ageEnabled = process.env.AGE_VERIFICATION_ENABLED === 'true';
 const AGE_VERIFIED_ROLE_NAME = '18+ Verified';
 const UNVERIFIED_ROLE_NAME = '18+ Unverified';
 
@@ -380,7 +381,7 @@ async function checkGuildAgeRoles(
 ) {
     try {
         console.log(
-            `[AgeRole] Checking members in ${guild.name}...`
+            `[MemberAudit] Checking members in ${guild.name}...`
         );
 
         // Fetch the full member list only during the startup audit. Periodic
@@ -417,7 +418,7 @@ async function checkGuildAgeRoles(
                 continue;
             }
 
-            await enforceAgeRoles(
+            if (ageEnabled) await enforceAgeRoles(
                 member,
                 database,
                 'Automatic 18+ role audit'
@@ -456,7 +457,7 @@ async function checkAllGuildsAgeRoles(
     options = {}
 ) {
     console.log(
-        '[AgeRole] Starting global 18+ role audit...'
+        '[MemberAudit] Starting membership reconciliation...'
     );
 
     for (
@@ -470,7 +471,7 @@ async function checkAllGuildsAgeRoles(
     }
 
     console.log(
-        '[AgeRole] Global 18+ role audit complete.'
+        '[MemberAudit] Membership reconciliation complete.'
     );
 }
 
@@ -532,8 +533,7 @@ const database =
             configManager
         );
 
-    const ageVerificationServer =
-        new AgeVerificationServer(
+    const ageVerificationServer = !ageEnabled ? null : new AgeVerificationServer(
             client,
             database
         );
@@ -724,7 +724,7 @@ const database =
     // NEW MEMBER AGE ROLE CHECK
     // ========================================================
 
-    client.on(
+    if (ageEnabled) client.on(
         'guildMemberAdd',
         async member => {
             try {
@@ -874,7 +874,7 @@ const database =
         // START AGE VERIFICATION WEBHOOK
         // ====================================================
 
-        ageVerificationServer.start();
+        ageVerificationServer?.start();
 
         // ====================================================
         // INITIAL AGE ROLE AUDIT

@@ -8,6 +8,26 @@ function sample(now,components) {
     return summarizeSnapshot({UpdatedAt:now, Components:components},now);
 }
 const now = 5000;
+test('drill refuses a public channel, uses six separate labelled messages and never repeats',async()=>{
+    const SQL=await require('sql.js')();
+    const db={db:new SQL.Database(),save(){}};
+    const config={guildId:'1145951510807720006',facilityStatus:{channelId:'feed'}};
+    let visible=true;
+    const messages=[];
+    const channel={guildId:config.guildId,id:'feed',guild:{roles:{}},isTextBased:()=>true,
+        permissionsFor:()=>({has:()=>visible}),send:async p=>({id:String(messages.push(p))})};
+    const client={channels:{fetch:async()=>channel}};
+    const d=new IncidentDispatch(client,db);
+    assert.equal((await d.drill(config,1,now)).status,'private-required');
+    visible=false;
+    assert.equal((await d.drill(config,2,now)).status,'complete');
+    await new IncidentDispatch(client,db).drill(config,2,now);
+    assert.equal(messages.length,6);
+    assert.equal(Object.keys(d.state.deletions).length,6);
+    assert.deepEqual(d.state.sent,{});
+    for(const p of messages) assert.match(JSON.stringify(p.components),/Exercise only/);
+    db.db.close();
+});
 const affected = {
     'SCP:SCP-173':{Status:'breached'}, AutoBreach:{SCP:'SCP-173',Location:'Sector 3',TriggeredAt:now},
     PaidRiot:{Active:true,EndsAt:5500}, Lights:{BrokenCount:40}, Cafeteria:{TotalCapacity:5,TotalStock:0},

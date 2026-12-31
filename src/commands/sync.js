@@ -45,7 +45,7 @@ module.exports = {
             const embed = new EmbedBuilder()
                 .setColor(0x00ff00)
                 .setTitle('✅ Sync Successful')
-                .setDescription(`Synced roles and nickname for **${verification.roblox_username}**`)
+                .setDescription(`Checked membership and roles for **${verification.roblox_username}**`)
                 .addFields(
                     {
                         name: 'Current Rank',
@@ -77,7 +77,10 @@ module.exports = {
                 });
             }
 
-            if (syncResult.nicknameUpdated) {
+            if (syncResult.nicknameIssue) {
+                const suggestion = syncResult.suggestedNickname ? '\nSet your nickname to `'+syncResult.suggestedNickname+'`.' : '';
+                embed.addFields({name:'Nickname unchanged',value:syncResult.nicknameIssue+suggestion});
+            } else if (syncResult.nicknameUpdated) {
                 embed.addFields({
                     name: 'Nickname',
                     value: '✓ Updated',

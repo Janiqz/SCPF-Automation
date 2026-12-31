@@ -217,13 +217,13 @@ class RobloxService {
                 if (!Number.isInteger(role?.rank) || role.rank < 1 || role.rank > 255 || !role.name || role.name === '@everyone') {
                     return { success: false, error: 'Invalid Roblox role' };
                 }
-                return { success: true, rank: role.rank, roleName: role.name };
+                return { success: true, rank: role.rank, roleName: role.name, groups };
             }
             // User not in group
             return {
                 success: true,
                 rank: 0,
-                roleName: 'Guest'
+                roleName: 'Guest', groups
             };
         } catch (error) {
             const statusCode = error.response?.status;

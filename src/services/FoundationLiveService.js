@@ -1,3 +1,4 @@
+const DepartmentRoles = require('./DepartmentRoles');
 const Notices = require('./Notices');
 const axios = require('axios');
 const { PermissionFlagsBits } = require('discord.js');
@@ -16,6 +17,7 @@ class FoundationLiveService {
         this.database = options.database;
         this.roblox = options.robloxService;
         this.config = options.configManager;
+        this.rankSync = options.rankSyncService;
         this.preferences = options.notificationPreferences;
         this.intervalMs = 30000;
         this.nextCycle = 0;
@@ -52,7 +54,7 @@ class FoundationLiveService {
         const generation = this.generation;
         try {
             await this.http.post(this.endpoint(), { refresh: discord }, this.request());
-            if (generation === this.generation) await this.poll();
+            if (generation === this.generation) await this.poll(true);
         } catch {
             this.refreshes.delete(discord);
             console.warn('[FoundationLive] Individual refresh held');
@@ -76,12 +78,15 @@ class FoundationLiveService {
         if (!this.database || !this.roblox || !this.config) throw Error('Rank synchronisation unavailable');
         const verification = this.database.getVerification(job.discord_id);
         if (String(verification?.roblox_id) !== job.user_id) throw Error('Verified identity not imported or changed');
-        const configs = this.config.getAllServerConfigs();
+        const configs = this.config.getAllServerConfigs().filter(cfg =>
+            !this.client.guilds.cache || this.client.guilds.cache.has(cfg.guildId));
         if (!Array.isArray(configs) || !configs.length) throw Error('No Discord rank configurations');
         let held;
         for (const cfg of configs) {
             try {
-                await this.syncGuild(job, generation, cfg);
+                const action = () => this.syncGuild(job, generation, cfg);
+                if (this.rankSync) await this.rankSync.withMember(cfg.guildId,job.discord_id,action);
+                else await action();
             } catch (error) {
                 if (generation !== this.generation) throw error;
                 held ||= error;
@@ -94,9 +99,10 @@ class FoundationLiveService {
         const fresh = await this.check(job, generation);
         const guild = await this.client.guilds.fetch(cfg.guildId);
         let member;
-        try { member = await guild.members.fetch(job.discord_id); }
+        try { member = await guild.members.fetch({user:job.discord_id, force:true}); }
         catch (error) { if (Number(error.code) === 10007) return; throw error; }
-        const main = cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
+        const main = this.rankSync ? this.rankSync.isMainScpGuild(cfg.guildId)
+            : cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
         const result = main && Number.isInteger(fresh.payload.mainRank) && fresh.payload.mainRank > 0
             ? { success: true, rank: fresh.payload.mainRank }
             : await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
@@ -115,6 +121,7 @@ class FoundationLiveService {
         const wanted = new Set(target ? [target.id] : []);
         const managed = new Set([...guild.roles.cache.values()].filter(r => managedNames.has(r.name)).map(r => r.id));
         for (const binding of cfg.roleBindings || []) {
+            if (DepartmentRoles.reserved.has(String(binding.roleId))) continue;
             const role = guild.roles.cache.get(String(binding.roleId));
             if (!role) throw Error('Bound role missing');
             managed.add(role.id);
@@ -135,6 +142,13 @@ class FoundationLiveService {
             if (String(current?.roblox_id) !== job.user_id) throw Error('Identity changed during synchronisation');
             if (add) await member.roles.add(role, 'Foundation rank reconciliation');
             else await member.roles.remove(role, 'Foundation rank reconciliation');
+        }
+        if (main && this.rankSync) {
+            const snapshot = await this.roblox.getUserRankInGroup(job.user_id,cfg.robloxGroupId);
+            if (!snapshot.success) throw Error('Department membership unavailable');
+            const verified = await this.check(job,generation);
+            if (verified.payload.mainRank != null && verified.payload.mainRank !== rank) throw Error('Main rank changed during synchronisation');
+            await DepartmentRoles.reconcile(this.database,member,job.user_id,snapshot.groups,verified.payload.notifiedGroup);
         }
         this.database.setGuildRank(job.discord_id, cfg.guildId, rank);
     }
@@ -167,11 +181,11 @@ class FoundationLiveService {
         }
     }
 
-    async poll() {
+    async poll(queueOnly=false) {
         if (!this.configured() || this.running) return;
         this.running = true;
         const generation = this.generation;
-        const cycle = Date.now() >= this.nextCycle;
+        const cycle = !queueOnly && Date.now() >= this.nextCycle;
         if (cycle) this.nextCycle = Date.now() + 180000;
         if (cycle && this.client.notificationPreferences) void require("./NoticePreviews").deliver(this);
         try {

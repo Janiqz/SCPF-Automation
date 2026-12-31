@@ -11,7 +11,7 @@ module.exports = {
         )
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles), // Require Manage Roles permission by default
 
-    async execute(interaction, { database, robloxService, rankSyncService, configManager }) {
+    async execute(interaction, { database, robloxService, rankSyncService, configManager, portalIdentities }) {
         await interaction.deferReply({ flags: 64 }); // 64 = ephemeral flag
 
         try {
@@ -41,14 +41,17 @@ module.exports = {
             const targetUser = interaction.options.getUser('user');
 
             // Check if target user is verified
-            const verification = database.getVerification(targetUser.id);
+            await interaction.editReply({content:'Checking the personnel panel link…'});
+            const verification = portalIdentities
+                ? await portalIdentities.verificationFor(targetUser.id)
+                : database.getVerification(targetUser.id);
             if (!verification) {
                 return interaction.editReply({
-                    content: `❌ ${targetUser.tag} is not verified. They need to use \`/verify <username>\` first.`
+                    content: `❌ ${targetUser.tag} is not verified. They need to use \`/verify\` first.`
                 });
             }
 
-            // Perform rank sync
+            await interaction.editReply({content:'Checking the linked Roblox account and current roles…'});
             const syncResult = await rankSyncService.syncUserInGuild(
                 interaction.client,
                 interaction.guildId,
@@ -62,7 +65,7 @@ module.exports = {
             }
 
             // Get group info for display
-            const groupInfo = await robloxService.getGroupInfo(serverConfig.robloxGroupId);
+            const groupInfo = {success:!!serverConfig.guildName,name:serverConfig.guildName};
 
             // Create success embed
             const embed = new EmbedBuilder()
@@ -122,7 +125,13 @@ module.exports = {
 
             embed.setTimestamp();
 
-            await interaction.editReply({ embeds: [embed] });
+            if (syncResult.departments) {
+                embed.addFields({name:'Department notifications', value:syncResult.departments.warning || (syncResult.departments.subscribed
+                    ? syncResult.departments.count+' department role(s) active'
+                    : 'Off · enable session notifications in the site feed')});
+            }
+            void interaction.client.foundationLive?.refresh(targetUser.id);
+            await interaction.editReply({ content:null, embeds: [embed] });
 
             // Log to logging channel if configured
             if (serverConfig.loggingChannelId) {

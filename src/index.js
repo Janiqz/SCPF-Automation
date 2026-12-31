@@ -41,8 +41,8 @@ const NotificationPreferenceService = require('./services/NotificationPreference
 const AGE_VERIFIED_ROLE_NAME = '18+ Verified';
 const UNVERIFIED_ROLE_NAME = '18+ Unverified';
 
-// Check all existing members every 5 minutes.
-const AGE_ROLE_CHECK_INTERVAL = 5 * 60 * 1000;
+// Reconcile existing members daily alongside individual updates.
+const AGE_ROLE_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
 // ============================================================
 // ENVIRONMENT VALIDATION
@@ -546,7 +546,8 @@ const database =
             client,
             facilityState,
             configManager,
-            database
+            database,
+            { isMain: id => rankSyncService.isMainScpGuild(id) }
         );
 
     const notificationPreferences =
@@ -569,7 +570,7 @@ const database =
 
     client.leaveRoles = new LeaveRoleService(client);
     client.securityNotices = new SecurityNoticeService(client, { notificationPreferences });
-    client.foundationLive = new FoundationLiveService(client, { database, robloxService, configManager, notificationPreferences });
+    client.foundationLive = new FoundationLiveService(client, { database, robloxService, configManager, notificationPreferences, rankSyncService });
     client.courtNotices = new CourtNoticeService(client, { notificationPreferences });
 
     const applicationPublishing = new ApplicationPublishingService(

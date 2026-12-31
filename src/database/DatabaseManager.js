@@ -111,6 +111,14 @@ class DatabaseManager {
             )
         `);
 
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS department_rank_history (
+                discord_id TEXT PRIMARY KEY,
+                roblox_id TEXT NOT NULL,
+                ranks TEXT NOT NULL
+            )
+        `);
+
         // Only explicit choices are stored. No row means notifications are
         // enabled by default, so existing and new members are opted in.
         this.db.run(`
@@ -282,7 +290,21 @@ class DatabaseManager {
         return { changes: 1 };
     }
 
+    recordDepartmentRanks(discordId, robloxId, ranks) {
+        const stmt = this.db.prepare('SELECT ranks FROM department_rank_history WHERE discord_id = ? AND roblox_id = ?');
+        stmt.bind([discordId, String(robloxId)]);
+        const last = stmt.step() ? stmt.getAsObject().ranks : null;
+        stmt.free();
+        const current = JSON.stringify(ranks);
+        if (last !== current) {
+            this.db.run('INSERT OR REPLACE INTO department_rank_history VALUES (?, ?, ?)', [discordId,String(robloxId),current]);
+            this.save();
+        }
+        return last ? JSON.parse(last) : {};
+    }
+
     deleteVerification(discordId) {
+        this.db.run('DELETE FROM department_rank_history WHERE discord_id = ?', [discordId]);
         this.db.run(
             'DELETE FROM verifications WHERE discord_id = ?',
             [discordId]

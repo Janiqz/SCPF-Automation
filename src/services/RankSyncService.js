@@ -1,9 +1,11 @@
+const DepartmentRoles = require('./DepartmentRoles');
 const Notices = require('./Notices');
 const { PermissionFlagsBits } = require('discord.js');
 
 class RankSyncService {
     constructor(database, robloxService, configManager) {
         this.db = database;
+        this.memberJobs = new Map();
         this.roblox = robloxService;
         this.config = configManager;
 
@@ -460,7 +462,37 @@ class RankSyncService {
      * Default is TRUE so existing /verify calls that use the
      * original three arguments continue to update nicknames.
      */
-    async syncUserInGuild(
+    async withMember(guildId, discordId, action) {
+        const key = guildId+':'+discordId;
+        const previous = this.memberJobs.get(key) || Promise.resolve();
+        const job = previous.catch(() => {}).then(action);
+        this.memberJobs.set(key,job);
+        try { return await job; }
+        finally { if (this.memberJobs.get(key) === job) this.memberJobs.delete(key); }
+    }
+
+    async updateSubscriptions(guild, id) {
+        if (!this.isMainScpGuild(guild.id)) return;
+        return this.withMember(guild.id,id,async () => {
+            const member = await guild.members.fetch({ user:id, force:true });
+            const account = this.db.getVerification(id)?.roblox_id;
+            let groups;
+            if (account && this.db.areSessionNotificationsEnabled(id,guild.id)) {
+                const main = this.config.getServerConfig(guild.id);
+                const snapshot = await this.roblox.getUserRankInGroup(account,main.robloxGroupId);
+                if (!snapshot.success) throw Error('Roblox is unavailable. Run /sync to retry.');
+                groups = snapshot.groups;
+            }
+            return DepartmentRoles.reconcile(this.db,member,account,groups);
+        });
+    }
+
+    syncUserInGuild(client, guildId, discordId, options = {}) {
+        return this.withMember(guildId,discordId,() =>
+            this.syncMember(client,guildId,discordId,options));
+    }
+
+    async syncMember(
         client,
         guildId,
         discordId,
@@ -521,14 +553,11 @@ class RankSyncService {
 
             try {
                 member =
-                    await guild.members.fetch(
-                        discordId
-                    );
+                    await guild.members.fetch({ user:discordId, force:true });
             } catch (error) {
                 return {
                     success: false,
-                    error:
-                        'Member not in server'
+                    error: Number(error.code) === 10007 ? 'Member not in server' : 'Discord could not verify membership. Please retry.'
                 };
             }
 
@@ -540,7 +569,7 @@ class RankSyncService {
                 verification.roblox_username;
 
             try {
-                const profileResult =
+                const profileResult = options.background ? {success:false} :
                     await this.roblox.getUserProfile(
                         verification.roblox_id
                     );
@@ -595,6 +624,19 @@ class RankSyncService {
                 };
             }
 
+            let departments;
+            if (this.isMainScpGuild(guildId)) {
+                try {
+                    departments = await DepartmentRoles.reconcile(this.db, member, verification.roblox_id, rankResult.groups);
+                } catch (error) {
+                    // Missing notification roles must not leave a previous privileged rank in place.
+                    departments = {warning:'Department notifications need another sync. Check the bot role hierarchy.'};
+                    console.warn('[DepartmentRoles]',discordId,error.message);
+                }
+                if (this.db.getVerification(discordId)?.roblox_id !== verification.roblox_id) {
+                    return { success:false, error:'Verified account changed' };
+                }
+            }
             const currentRank =
                 rankResult.rank;
 
@@ -658,6 +700,7 @@ class RankSyncService {
                     nicknameUpdated:
                         guestResult.nicknameUpdated ||
                         false,
+                    departments,
                     guest:
                         true
                 };
@@ -789,12 +832,12 @@ class RankSyncService {
                 roleName:
                     roleName,
                 rankChanged:
-                    previousRank !==
-                    currentRank,
+                    previousRank !== null && previousRank !== currentRank,
                 previousRank:
                     previousRank,
                 rolesUpdated:
-                    roleResult.updated,
+                    roleResult.updated || !!departments?.updated,
+                departments,
                 nicknameUpdated:
                     nicknameResult.updated,
                 guest:
@@ -850,6 +893,7 @@ class RankSyncService {
                     member.id
                 );
 
+            if (!verification) await DepartmentRoles.reconcile(this.db,member,null);
             if (verification) {
                 robloxUsername =
                     verification.roblox_username;
@@ -938,6 +982,7 @@ class RankSyncService {
 
         for (const binding of bindings) {
             const roleId = String(binding?.roleId || '');
+            if (DepartmentRoles.reserved.has(roleId)) continue;
             const boundRanks = Array.isArray(binding?.ranks)
                 ? binding.ranks.map(Number).filter(Number.isInteger)
                 : [];
@@ -1409,7 +1454,7 @@ class RankSyncService {
         try {
             if (!await member.client.notificationPreferences.canSend(member.id,'rank')) return;
             const previous=this.config.getRankMapping?.(guild.id, previousRank)?.roleName;
-            await member.send(Notices.rank(guild.name,previous,newRoleName));
+            await member.send(Notices.rank(guild.name,(previous || 'Rank')+' ('+previousRank+')',newRoleName+' ('+newRank+')',newRank<previousRank));
         } catch (error) {
             console.log(
                 `[RankSyncService] Could not DM ${member.user.tag}:`,
@@ -1507,18 +1552,7 @@ class RankSyncService {
                 verifiedUsers
             ) {
                 try {
-                    const member =
-                        await guild.members
-                            .fetch(
-                                user.discord_id
-                            )
-                            .catch(
-                                () => null
-                            );
-
-                    if (!member) {
-                        continue;
-                    }
+                    // syncMember fetches this individual once, bypassing stale gateway data.
 
                     // ====================================================
                     // IMPORTANT:
@@ -1532,14 +1566,14 @@ class RankSyncService {
                             guildId,
                             user.discord_id,
                             {
+                                background: true,
                                 updateNickname:
                                     false
                             }
                         );
 
-                    if (
-                        result.success
-                    ) {
+                    if (!result.success && result.error === 'Member not in server') continue;
+                    if (result.success) {
                         results.synced++;
                     } else {
                         results.failed++;

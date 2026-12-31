@@ -13,19 +13,7 @@
     "brokenElevatorsDegraded": 1,
     "cafeteriaStockRatioDegraded": 0.1
   },
-  "facilityAlerts": {
-    "critical": {
-      "message": "Facility stability has reached **critical**. Review the live status above.",
-      "notifyMode": "role",
-      "notifyRoleId": "1562905845308592239"
-    }
-  },
-  "paidRiotAlert": {
-    "title": "Paid Riot Initiated",
-    "description": "A paid riot is now active at Area 37. Respond through the live facility status below.",
-    "notifyMode": "role",
-    "notifyRoleId": "1562905845308592239"
-  },
+
   "authorizedRoleNames": [
     "Executive Personnel",
     "Site Director",

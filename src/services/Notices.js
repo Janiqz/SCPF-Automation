@@ -71,8 +71,11 @@ function verification(verified,role){
         [verified?'18+ check complete. Your role is '+clean(role)+'.':clean(role)+' was removed because no valid 18+ record was found. Contact staff if this is incorrect.'],
         'View account',base()+'/account');
 }
-function rank(name,previous,current){
-    return notice('Rank updated',[clean(name),[previous,current].filter(Boolean).map(clean).join(' → ')],'View departments',base()+'/');
+function demotions(lines) {
+    return notice('Department demotion',lines.map(clean),'View departments',base()+'/');
+}
+function rank(name,previous,current,demotion=false){
+    return notice(demotion?'Demotion confirmed':'Rank updated',[clean(name),[previous,current].filter(Boolean).map(clean).join(' → ')],'View departments',base()+'/');
 }
 function session(activity,url){
     return notice('Session reminder',[clean(activity.displayName||'Area 37')+' · Started <t:'+activity.startedAt+':R>',
@@ -83,4 +86,4 @@ function host(type,title,status,time,url,row){
     if (row) message.components[0].addActionRowComponents(row);
     return message;
 }
-module.exports = {heading,host,notice,live,quota,court,security,leave,application,verification,rank,session,categories,courtTitles,securityTitles,leaveTitles};
+module.exports = {heading,host,notice,live,quota,court,security,leave,application,verification,rank,demotions,session,categories,courtTitles,securityTitles,leaveTitles};

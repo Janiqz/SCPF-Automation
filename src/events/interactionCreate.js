@@ -3,7 +3,7 @@ const { Events } = require('discord.js');
 module.exports = {
     name: Events.InteractionCreate,
     async execute(interaction, services) {
-        if (interaction.user && !interaction.user.bot && !interaction.isAutocomplete?.()) {
+        if (!['updaterank','sync','forcesync','unlink'].includes(interaction.commandName) && interaction.customId !== 'facility_toggle_session_notifications' && interaction.user && !interaction.user.bot && !interaction.isAutocomplete?.()) {
             void services.foundationLive?.refresh(interaction.user.id).catch(() => console.warn('[FoundationLive] Refresh unavailable'));
         }
         if (interaction.isButton()
@@ -11,10 +11,16 @@ module.exports = {
             await interaction.deferReply({ ephemeral: true });
             try {
                 const enabled = await services.sessionAnnouncements.toggleNotifications(interaction);
+                try {
+                    await services.rankSyncService?.updateSubscriptions(interaction.guild,interaction.user.id);
+                } catch (error) {
+                    console.warn('[DepartmentRoles] Toggle reconciliation failed',error.message);
+                    return interaction.editReply('Sessions '+(enabled?'enabled':'disabled')+'. Some department roles may still be out of date. Run /sync to retry.');
+                }
                 return interaction.editReply(
                     enabled
-                        ? '✅ Session notifications enabled.'
-                        : '✅ Session notifications disabled.'
+                        ? '✅ Session and department notifications enabled.'
+                        : '✅ Session and department notifications disabled.'
                 );
             } catch (error) {
                 console.error('[Session Notifications] Toggle failed:', error.message);

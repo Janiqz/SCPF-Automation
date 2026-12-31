@@ -19,7 +19,7 @@ module.exports = {
                 .setRequired(true))
             .addBooleanOption(option => option
                 .setName('emergency-pings')
-                .setDescription('Send the configured alert when the facility enters a critical state')
+                .setDescription('Send incident alerts to the relevant department roles in the main server')
                 .setRequired(true)))
         .addSubcommand(subcommand => subcommand
             .setName('refresh')
@@ -29,7 +29,7 @@ module.exports = {
             .setDescription('Enable or disable transition-based emergency alerts')
             .addBooleanOption(option => option
                 .setName('enabled')
-                .setDescription('Whether a new critical state sends the configured alert')
+                .setDescription('Whether incidents and manual raids notify subscribed departments')
                 .setRequired(true)))
         .addSubcommand(subcommand => subcommand
             .setName('reset-state')

@@ -5,7 +5,7 @@ module.exports = {
         .setName('sync')
         .setDescription('Manually sync your Roblox rank and roles'),
 
-    async execute(interaction, { database, robloxService, rankSyncService, configManager }) {
+    async execute(interaction, { database, robloxService, rankSyncService, configManager, portalIdentities }) {
         await interaction.deferReply({ flags: 64 }); // 64 = ephemeral flag
 
         try {
@@ -17,14 +17,18 @@ module.exports = {
             }
 
             // Check if user is verified
-            const verification = database.getVerification(interaction.user.id);
+            await interaction.editReply({content:'Checking the personnel panel link…'});
+            const verification = portalIdentities
+                ? await portalIdentities.verificationFor(interaction.user.id)
+                : database.getVerification(interaction.user.id);
             if (!verification) {
                 return interaction.editReply({
-                    content: '❌ You are not verified. Use `/verify <username>` to link your Roblox account first.'
+                    content: '❌ You are not verified. Use `/verify` to link your Roblox account first.'
                 });
             }
 
-            // Sync user
+            await interaction.editReply({content:'Checking the linked Roblox account and current roles…'});
+
             const syncResult = await rankSyncService.syncUserInGuild(
                 interaction.client,
                 interaction.guildId,
@@ -51,6 +55,12 @@ module.exports = {
                 )
                 .setTimestamp();
 
+            if (syncResult.departments) {
+                embed.addFields({name:'Department notifications', value:syncResult.departments.warning || (syncResult.departments.subscribed
+                    ? syncResult.departments.count+' department role(s) active'
+                    : 'Off · enable session notifications in the site feed')});
+            }
+
             if (syncResult.rankChanged) {
                 embed.addFields({
                     name: 'Rank Changed',
@@ -75,7 +85,8 @@ module.exports = {
                 });
             }
 
-            await interaction.editReply({ embeds: [embed] });
+            void interaction.client.foundationLive?.refresh(interaction.user.id);
+            await interaction.editReply({ content:null, embeds: [embed] });
 
         } catch (error) {
             console.error('[Sync Command] Error:', error);

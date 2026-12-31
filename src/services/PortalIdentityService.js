@@ -13,21 +13,34 @@ class PortalIdentityService {
 
     isConfigured() { return Boolean(this.baseUrl && this.secret); }
 
-    async fetchIdentities() {
+    async fetchIdentities(filters = {}) {
         if (!this.isConfigured()) throw new Error('Portal identity sync is not configured.');
-        // On-demand verification and the scheduled import can share an in-flight snapshot.
-        if (this.loading) return this.loading;
-        this.loading = axios.get(`${this.baseUrl}/api/internal/roblox-identities`, {
-            headers: { Authorization: `Bearer ${this.secret}` },
-            timeout: 15000,
-            maxRedirects: 0
-        }).then(response => Array.isArray(response.data.identities) ? response.data.identities : [])
-            .finally(() => { this.loading = null; });
-        return this.loading;
+        const identities = [];
+        for (let offset=0; ; offset+=500) {
+            const {data} = await axios.get(this.baseUrl+'/api/internal/roblox-identities', {
+                params:{...filters,offset}, headers:{Authorization:'Bearer '+this.secret},
+                timeout:15000, maxRedirects:0
+            });
+            if (!Array.isArray(data?.identities)) throw Error('Invalid portal identity response');
+            identities.push(...data.identities);
+            if (filters.discordId || data.identities.length !== 500) return identities;
+        }
     }
 
     async find(discordId) {
-        return (await this.fetchIdentities()).find(row => row.discord_id === discordId) || null;
+        return (await this.fetchIdentities({discordId})).find(row => row.discord_id === discordId) || null;
+    }
+
+    async verificationFor(discordId) {
+        const existing = this.database.getVerification(discordId);
+        if (!this.isConfigured()) return existing;
+        const identity = await this.find(discordId);
+        if (!identity) return null;
+        if (String(existing?.roblox_id) !== String(identity.roblox_user_id)
+            || existing.roblox_username !== identity.roblox_username) {
+            await this.importIdentity(identity);
+        }
+        return this.database.getVerification(discordId);
     }
 
     async importIdentity(identity) {
@@ -41,7 +54,12 @@ class PortalIdentityService {
     }
 
     async syncChanges() {
-        const identities = await this.fetchIdentities();
+        const now = Date.now();
+        const full = !this.lastFull || now-this.lastFull >= 86400000;
+        // Overlap catches links committed while the previous page was in flight.
+        const identities = await this.fetchIdentities(full ? {} : {since:new Date(this.lastCheck-60000).toISOString()});
+        if (full) this.lastFull = now;
+        this.lastCheck = now;
         const changedIdentities = [];
         for (const identity of identities) {
             const existing = this.database.getVerification(identity.discord_id);
@@ -54,6 +72,7 @@ class PortalIdentityService {
         if (!changedIdentities.length) return;
 
         for (const config of this.configManager.getAllServerConfigs()) {
+            if (!this.client.guilds.cache.has(config.guildId)) continue;
             for (const identity of changedIdentities) {
                 const result = await this.rankSyncService.syncUserInGuild(
                     this.client,

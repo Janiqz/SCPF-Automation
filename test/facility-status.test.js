@@ -4,8 +4,7 @@ const FacilityStatusPublisher = require('../src/services/FacilityStatusPublisher
 const {
     summarizeSnapshot,
     buildMessage,
-    formatAlarmName,
-    buildConfiguredMention
+    formatAlarmName
 } = require('../src/services/FacilityStatusPublisher');
 const facilityCommand = require('../src/commands/facility');
 const SessionAnnouncementService = require('../src/services/SessionAnnouncementService');
@@ -142,16 +141,12 @@ function snapshot(overrides = {}) {
         user: { id: 'member' },
         member: { roles: { cache: [{ name: 'Foundation Personnel' }] } }
     }), false);
-    const paidRiotMention = sessionService.buildMention(sessionService.loadConfig().paidRiotAlert);
-    assert.strictEqual(paidRiotMention.content, '<@&1562905845308592239>');
-    assert.deepStrictEqual(paidRiotMention.allowedMentions.roles, ['1562905845308592239']);
+    assert.strictEqual(sessionService.buildMention({notifyMode:'everyone'}).content,'');
     const roleMention = sessionService.buildMention({ notifyMode: 'role', notifyRoleId: '123456789012345678' });
     assert.strictEqual(roleMention.content, '<@&123456789012345678>');
     assert.deepStrictEqual(roleMention.allowedMentions.roles, ['123456789012345678']);
     assert.strictEqual(sessionService.buildMention({ notifyMode: 'none' }).content, '');
-    const criticalAlert = sessionService.loadConfig().facilityAlerts.critical;
-    assert.strictEqual(buildConfiguredMention(criticalAlert).content, '<@&1562905845308592239>');
-    assert.deepStrictEqual(buildConfiguredMention(criticalAlert).allowedMentions.parse, []);
+
 
     const subscriberRoleId = sessionService.loadConfig().subscriberRoleId;
     const roleChanges = [];

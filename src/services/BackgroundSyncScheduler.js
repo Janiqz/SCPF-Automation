@@ -4,6 +4,7 @@ class BackgroundSyncScheduler {
         this.rankSyncService = rankSyncService;
         this.configManager = configManager;
         this.intervals = new Map();
+        this.running = new Set();
     }
 
     start() {
@@ -12,6 +13,7 @@ class BackgroundSyncScheduler {
         const configs = this.configManager.getAllServerConfigs();
 
         for (const config of configs) {
+            if (!this.client.guilds.cache.has(config.guildId)) continue;
             if (config.syncSettings && config.syncSettings.backgroundSyncEnabled) {
                 this.scheduleGuild(config);
             }
@@ -21,7 +23,7 @@ class BackgroundSyncScheduler {
     }
 
     scheduleGuild(config) {
-        const intervalMinutes = config.syncSettings.syncIntervalMinutes || 30;
+        const intervalMinutes = Math.max(1440, Number(config.syncSettings.syncIntervalMinutes) || 1440);
         const intervalMs = intervalMinutes * 60 * 1000;
 
         // Clear existing interval if any
@@ -30,7 +32,9 @@ class BackgroundSyncScheduler {
         }
 
         // Schedule sync
-        const intervalId = setInterval(async () => {
+        const run = async () => {
+            if (this.running.has(config.guildId) || !this.client.guilds.cache.has(config.guildId)) return;
+            this.running.add(config.guildId);
             console.log(`[BackgroundSync] Running scheduled sync for guild ${config.guildName || config.guildId}`);
             
             try {
@@ -43,8 +47,14 @@ class BackgroundSyncScheduler {
                 }
             } catch (error) {
                 console.error(`[BackgroundSync] Error syncing guild ${config.guildId}:`, error);
-            }
-        }, intervalMs);
+            } finally { this.running.delete(config.guildId); }
+        };
+        const intervalId = setInterval(run, intervalMs);
+        if (this.rankSyncService.isMainScpGuild(config.guildId)) {
+            clearTimeout(this.firstScan);
+            this.firstScan = setTimeout(run,60000);
+            this.firstScan.unref?.();
+        }
 
         this.intervals.set(config.guildId, intervalId);
 
@@ -58,6 +68,7 @@ class BackgroundSyncScheduler {
             clearInterval(intervalId);
         }
 
+        clearTimeout(this.firstScan);
         this.intervals.clear();
         console.log('[BackgroundSync] All intervals cleared');
     }

@@ -47,10 +47,6 @@ class SessionAnnouncementService {
         const content = [];
         const allowedMentions = { parse: [], roles: [] };
         const mode = String(template.notifyMode || 'none').toLowerCase();
-        if (mode === 'everyone') {
-            content.push('@everyone');
-            allowedMentions.parse.push('everyone');
-        }
         if (mode === 'role' && typeof template.notifyRoleId === 'string'
             && /^\d{16,20}$/.test(template.notifyRoleId)) {
             content.push(`<@&${template.notifyRoleId}>`);
@@ -133,7 +129,7 @@ class SessionAnnouncementService {
         this.syncSubscriberRoles().catch(error => console.error('[Session Notifications] Initial role sync failed:', error.message));
         this.subscriberSyncInterval = setInterval(() => {
             this.syncSubscriberRoles().catch(error => console.error('[Session Notifications] Role sync failed:', error.message));
-        }, 10 * 60 * 1000);
+        }, 24 * 60 * 60 * 1000);
         this.subscriberSyncInterval.unref?.();
     }
 
@@ -350,6 +346,7 @@ class SessionAnnouncementService {
             await announcement.edit(Site.edit(Site.card({
                 title: this.render(template.endTitle || 'Area 37 session ended', context),
                 body: this.render(template.endDescription || 'Thanks for joining us at Area 37.', context),
+                detail: '-# Auto-deletes after '+deleteAfterMinutes+' minutes · <t:'+activity.deleteAt+':R>',
                 banner
             })));
         }

@@ -5,27 +5,15 @@ const {
 } = require('discord.js');
 const Site = require('./SiteFeed');
 const activityConfig = require('../../config/activity.json');
-const { resolveEmbedImage } = require('../utils/embedImage');
+const { IncidentDispatch } = require('./IncidentDispatch');
 
 const DEFAULT_REFRESH_MS = 30 * 1000;
 const DEFAULT_STALE_SECONDS = 120;
-const ALERT_COOLDOWN_SECONDS = 30 * 60;
+
 
 function numeric(value, fallback = 0) {
     const number = Number(value);
     return Number.isFinite(number) ? number : fallback;
-}
-
-function buildConfiguredMention(template = {}) {
-    const mode = String(template.notifyMode || 'none').toLowerCase();
-    if (mode === 'everyone') {
-        return { content: '@everyone', allowedMentions: { parse: ['everyone'], roles: [] } };
-    }
-    if (mode === 'role' && /^\d{16,20}$/.test(String(template.notifyRoleId || ''))) {
-        const roleId = String(template.notifyRoleId);
-        return { content: `<@&${roleId}>`, allowedMentions: { parse: [], roles: [roleId] } };
-    }
-    return { content: '', allowedMentions: { parse: [], roles: [] } };
 }
 
 function getScpSummary(components) {
@@ -70,14 +58,18 @@ function summarizeSnapshot(snapshot, nowSeconds = Math.floor(Date.now() / 1000),
     const stockRatioDegradedAt = Math.min(1, Math.max(0, numeric(thresholds.cafeteriaStockRatioDegraded, 0.1)));
     const lowStock = capacity > 0 && stock / capacity <= stockRatioDegradedAt;
 
+    const damage = (brokenLights >= lightsDegradedAt*3 || brokenElevators >= 3 || (totalScanners && brokenScanners >= totalScanners))
+        ? 'Critical' : (brokenLights >= lightsDegradedAt || brokenElevators >= elevatorsDegradedAt || brokenScanners > 0) ? 'Damaged' : null;
+    const empty = [];
+    for (const [name,store] of Object.entries({Cafeteria:cafeteria, ...components.Inventories})) {
+        if (store?.TotalCapacity > 0 && store.TotalStock === 0) empty.push(name);
+    }
     let level = 'stable';
-    if (activeAlarm || scps.breached.length > 0 || scps.incidents.length > 0) level = 'critical';
-    else if (brokenLights >= lightsDegradedAt
-        || brokenElevators >= elevatorsDegradedAt
-        || lowStock) level = 'degraded';
+    if (damage === 'Critical' || paidRiot.Active === true || activeAlarm || scps.breached.length > 0 || scps.incidents.length > 0) level = 'critical';
+    else if (damage || empty.length || lowStock) level = 'degraded';
 
     return {
-        level,
+        level, damage, empty, casualties: components.Casualties || {}, auto:components.AutoBreach,
         stale,
         age,
         updatedAt,
@@ -143,7 +135,8 @@ class FacilityStatusPublisher {
         this.database = database;
         this.interval = null;
         this.refreshMs = Math.max(15000, numeric(options.refreshMs || process.env.FACILITY_STATUS_REFRESH_SECONDS, 30) * (options.refreshMs ? 1 : 1000));
-        this.observedLevels = new Map();
+        this.dispatch = new IncidentDispatch(client,database);
+        this.isMain = options.isMain || (id => id === process.env.MAIN_SCP_GUILD_ID);
         this.refreshInProgress = false;
         this.lastSnapshot = null;
         this.persistenceRestored = false;
@@ -224,17 +217,24 @@ class FacilityStatusPublisher {
             await this.recoverExistingFeeds();
             const configs = this.configManager.getAllServerConfigs()
                 .filter(config => config.facilityStatus && config.facilityStatus.enabled);
-            if (!configs.length || !this.stateService.isConfigured()) return;
+            const main = configs.find(c => this.isMain(c.guildId));
+            if (!configs.length || !this.stateService.isConfigured()) return await this.dispatch.run(main);
             let snapshot;
             try {
                 snapshot = await this.stateService.fetchSnapshot();
                 this.lastSnapshot = snapshot;
             } catch (error) {
-                if (!this.lastSnapshot) throw error;
+                if (!this.lastSnapshot) {
+                    await this.dispatch.run(main);
+                    throw error;
+                }
                 snapshot = this.lastSnapshot;
                 console.warn('[FacilityStatus] Using the last verified snapshot:', error.message);
             }
-            const results = await Promise.allSettled(configs.map(config => this.publish(config, snapshot)));
+            const results = await Promise.allSettled([
+                this.dispatch.run(main,summarizeSnapshot(snapshot)),
+                ...configs.map(config => this.publish(config, snapshot))
+            ]);
             for (const result of results) {
                 if (result.status === 'rejected') {
                     console.error('[FacilityStatus] Could not update a configured Discord message:', result.reason.message);
@@ -281,37 +281,15 @@ class FacilityStatusPublisher {
         }
         this.persistMessage(config, true);
 
-        const previousLevel = this.observedLevels.get(config.guildId);
-        if (!summary.stale) this.observedLevels.set(config.guildId, summary.level);
-        const now = Math.floor(Date.now() / 1000);
-        const cooldownPassed = now - numeric(settings.lastAlertAt) >= ALERT_COOLDOWN_SECONDS;
-        if (!summary.stale && settings.alertEveryone === true && previousLevel && previousLevel !== 'critical'
-            && summary.level === 'critical' && cooldownPassed) {
-            const alertConfig = activityConfig.facilityAlerts?.critical || {};
-            await channel.send(Site.card({ title: 'Area 37 emergency',
-                body: String(alertConfig.message || 'Check the site feed for current alarms.'),
-                mention: buildConfiguredMention(alertConfig) }));
-            settings.lastAlertAt = now;
-            this.configManager.addOrUpdateServer(config);
-        }
-        if (!summary.stale && summary.paidRiot.active
-            && numeric(settings.lastPaidRiotEndsAt) !== summary.paidRiot.endsAt) {
-            const riotConfig = activityConfig.paidRiotAlert || {};
-            await channel.send(Site.card({ title: riotConfig.title || 'Paid riot underway',
-                body: riotConfig.description || 'A paid riot is now active at Area 37.',
-                mention: buildConfiguredMention(riotConfig), banner: resolveEmbedImage(activityConfig.sessionEmbed || {}) }));
-            settings.lastPaidRiotEndsAt = summary.paidRiot.endsAt;
-            this.configManager.addOrUpdateServer(config);
-        }
         return summary;
     }
 
-    async setup(interaction, channel, alertEveryone) {
+    async setup(interaction, channel, departmentAlerts) {
         const config = this.configManager.getServerConfig(interaction.guildId);
         if (!config) throw new Error('This Discord server has no bot configuration yet.');
         const previousSettings = config.facilityStatus ? { ...config.facilityStatus } : null;
         const snapshot = await this.stateService.fetchSnapshot();
-        const { summary, ...payload } = buildMessage(snapshot, undefined, previousSettings?.activity);
+        const { summary: _summary, ...payload } = buildMessage(snapshot, undefined, previousSettings?.activity);
         const existing = previousSettings?.channelId === channel.id
             ? await this.findStatusMessage(channel, previousSettings.messageId) : null;
         const sent = existing || await channel.send(payload);
@@ -321,7 +299,7 @@ class FacilityStatusPublisher {
             enabled: true,
             channelId: channel.id,
             messageId: sent.id,
-            alertEveryone: alertEveryone === true,
+            departmentAlerts: departmentAlerts === true,
             lastAlertAt: 0
         };
         const result = this.configManager.addOrUpdateServer(config);
@@ -343,7 +321,6 @@ class FacilityStatusPublisher {
                 console.warn('[FacilityStatus] Could not remove the old channel embed:', error.message);
             }
         }
-        this.observedLevels.set(interaction.guildId, summary.level);
         this.lastSnapshot = snapshot;
         return sent;
     }
@@ -353,7 +330,7 @@ class FacilityStatusPublisher {
         if (!config || !config.facilityStatus) {
             throw new Error('Facility status is not set up in this server.');
         }
-        config.facilityStatus.alertEveryone = enabled === true;
+        config.facilityStatus.departmentAlerts = enabled === true;
         const result = this.configManager.addOrUpdateServer(config);
         if (!result.success) throw new Error(`Could not save facility configuration: ${result.error}`);
     }
@@ -379,7 +356,6 @@ class FacilityStatusPublisher {
         const result = this.configManager.addOrUpdateServer(config);
         if (!result.success) throw new Error(`Could not save facility configuration: ${result.error}`);
         this.persistMessage(config, false);
-        this.observedLevels.delete(guildId);
     }
 }
 
@@ -387,4 +363,3 @@ module.exports = FacilityStatusPublisher;
 module.exports.buildMessage = buildMessage;
 module.exports.summarizeSnapshot = summarizeSnapshot;
 module.exports.formatAlarmName = formatAlarmName;
-module.exports.buildConfiguredMention = buildConfiguredMention;

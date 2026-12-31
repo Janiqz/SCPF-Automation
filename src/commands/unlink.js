@@ -5,7 +5,7 @@ module.exports = {
         .setName('unlink')
         .setDescription('Unlink your Roblox account from Discord'),
 
-    async execute(interaction, { database, configManager }) {
+    async execute(interaction, { database, configManager, rankSyncService }) {
         await interaction.deferReply({ flags: 64 }); // 64 = ephemeral flag
 
         try {
@@ -68,6 +68,12 @@ module.exports = {
 
                     // Also delete any pending verifications
                     database.deletePendingVerification(interaction.user.id);
+                    for (const guild of interaction.client.guilds.cache.values()) {
+                        if (rankSyncService.isMainScpGuild(guild.id)) {
+                            await rankSyncService.updateSubscriptions(guild, interaction.user.id)
+                                .catch(error => console.warn('[Unlink] Department cleanup failed', error.message));
+                        }
+                    }
 
                     const successEmbed = new EmbedBuilder()
                         .setColor(0x00ff00)

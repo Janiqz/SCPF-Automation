@@ -9,6 +9,7 @@ const routes = {
     riot: ['mtf','sd'],
     breach: ['mtf'],
     damage: ['et','ld'],
+    pipes: ['et'],
     stock: ['ld'],
     medical: ['md']
 };
@@ -23,6 +24,8 @@ function incidents(s, now) {
         list.riot = ['Paid Class-D riot', 'Secure Class-D access points and coordinate with site command.'];
     if (s.damage) list.damage = [s.damage === 'Critical' ? 'Critical site damage' : 'Site damage',
         'Coordinate repairs and supplies. Out of service: '+s.brokenLights+' lights, '+s.brokenScanners+' scanners and '+s.brokenElevators+' elevators.'];
+    if (s.brokenPipes > 5) list.pipes = ['Burst pipes in Sector 2',
+        s.brokenPipes+' pipes need repair. Equip your wrench and keep it in hand while you fix each pipe.'];
     if (s.empty.length) list.stock = ['Restock needed', 'Send supplies to '+Site.clean(s.empty.join(', '))+'. Stock has run out.'];
     const c = s.casualties;
     if (c.TriggeredAt <= now && c.TriggeredAt > now-180 && c.PeakCount >= 3)
@@ -35,7 +38,7 @@ function notice(kind, [title, body], now, exercise=false) {
     if (ids.some(id => !/^\d{16,20}$/.test(id))) throw Error('Missing incident role for '+kind);
     return Site.card({
         title:exercise?'Exercise: '+title:title, body:exercise?'**Exercise only. No response required.**\n'+body:body,
-        accent: {medical:0x509ddd, stock:0xd59245, damage:0xeab047}[kind] || 0xcd5353,
+        accent: {medical:0x509ddd, stock:0xd59245, damage:0xeab047, pipes:0xeab047}[kind] || 0xcd5353,
         mention: {content: ids.map(id => '<@&'+id+'>').join(' '), allowedMentions:{parse:[], roles:ids}},
         detail:(exercise?'Area 37 communications exercise':'[Respond at Area 37](https://www.roblox.com/games/5161073653/Area-37-Reimagined)')+'\n-# This alert expires after 30 minutes (<t:'+(now+lifetime)+':R>).'
     });
@@ -109,7 +112,7 @@ class IncidentDispatch {
     async raid(now,config) {
         const url = (process.env.QUOTA_API_URL||'').replace(/\/+$/, '');
         const secret = process.env.QUOTA_BOT_SECRET;
-        if (!url || !secret) return 0;
+        if (!/^https:\/\//i.test(url) || !secret) return 0;
         const {data} = await axios.get(url+'/api/internal/raid',{
             headers:{Authorization:'Bearer '+secret},timeout:5000,maxRedirects:0
         });
@@ -131,6 +134,7 @@ class IncidentDispatch {
             const {active,sent,deletions} = this.state;
             if (summary && !summary.stale) {
                 for (const kind of Object.keys(active)) {
+                    if (kind === 'pipes' && summary.brokenPipes == null) continue;
                     if (!list[kind]) { delete active[kind]; this.save(); }
                 }
             }
@@ -140,7 +144,9 @@ class IncidentDispatch {
             });
             if (issued && issued > (sent.raid||0)) list.raid = ['External raid confirmed','An external group is raiding Area 37. Report to site command for assignments.'];
             for (const [kind,info] of Object.entries(list)) {
-                if (active[kind] || (sent[kind] && now-sent[kind]<lifetime)) continue;
+                // Fresh readings of five or fewer rearm the alert. A new burst
+                // can occur 15 minutes later, before the old message expires.
+                if (active[kind] || (kind !== 'pipes' && sent[kind] && now-sent[kind]<lifetime)) continue;
                 try {
                     const channel = await this.client.channels.fetch(config.facilityStatus.channelId);
                     if (channel.guildId !== config.guildId) throw Error('Mismatched site feed guild');

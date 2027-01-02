@@ -8,6 +8,61 @@ const job = { id: '11111111-1111-4111-8111-111111111111', token: '22222222-2222-
     payload: { title: 'PROMOTION OFFER', description: 'Review @everyone duties', offerId: 'offer' } };
 const options = { apiUrl: 'https://panel.example', secret: 'x'.repeat(32) };
 
+test('reset uses the linked user, rejects swapped accounts and escapes private notes',async()=>{
+    const reset={...job,department_id:'foundation',kind:'PERSONNEL_RESET',
+        payload:{personnelReset:true,description:'Please contact @everyone about your rank.'}};
+    for(const linked of [true,false]){
+        const h=harness({database:{getVerification:()=>({roblox_id:linked?job.user_id:'88'})}});
+        h.setJobs([reset]);
+        h.client.users.fetch=async id=>({id,send:async p=>h.sends.push(p)});
+        await h.service.poll();
+        assert.equal(h.receipts[0].delivered,linked);
+        if(!linked){assert.equal(h.sends.length,0);continue;}
+        const msg=h.sends[0], box=msg.components[0].toJSON();
+        assert.deepEqual(msg.allowedMentions,{parse:[]});
+        assert.match(box.components[0].content,/Class D.*department memberships/);
+        assert.match(box.components[0].content,/AUTO checks/);
+        assert.match(box.components[0].content,/Please contact/);
+        assert.doesNotMatch(box.components[0].content,/@everyone|Preview only/);
+        assert.equal(box.components[1].components[0].url,options.apiUrl+'/');
+        assert.doesNotMatch(JSON.stringify(h.service.buildMessage({...reset,payload:{personnelReset:true,removedDepartments:false}}).components),/department memberships/);
+    }
+});
+
+test('preview can only reach the Administrator once, even after a concurrent start and a database restart',async()=>{
+    const {resetPreview}=require('../src/services/NoticePreviews');
+    const SQL=await require('sql.js')();
+    const database={db:new SQL.Database(),save(){this.bytes=this.db.export();}};
+    const sends=[];
+    const client={users:{fetch:async id=>({id,send:async message=>{
+        sends.push({id,message});
+        assert.ok(database.bytes);
+        return {id:'receipt'};
+    }})}};
+    await assert.rejects(resetPreview({users:{fetch:async()=>({id:'other'})}},database),/Recipient mismatch/);
+    await Promise.all([resetPreview(client,database),resetPreview(client,database)]);
+    database.db.close();
+    database.db=new SQL.Database(database.bytes);
+    await resetPreview(client,database);
+    assert.equal(sends.length,1);
+    assert.equal(sends[0].id,'1145537903183802368');
+    assert.equal(sends[0].message.enforceNonce,true);
+    assert.match(JSON.stringify(sends[0].message.components),/Preview only.*Class D.*AUTO checks/);
+    database.db.close();
+});
+
+test('preview never retries ambiguous Discord delivery',async()=>{
+    const {resetPreview}=require('../src/services/NoticePreviews');
+    const SQL=await require('sql.js')();
+    const database={db:new SQL.Database(),save(){}};
+    let attempts=0;
+    const client={users:{fetch:async id=>({id,send:async()=>{attempts++;throw Error('timeout');}})}};
+    await assert.rejects(resetPreview(client,database),/timeout/);
+    await resetPreview(client,database);
+    assert.equal(attempts,1);
+    database.db.close();
+});
+
 function harness(override = {}) {
     const sends = [], receipts = [], checks = [];
     let eligible = true, jobs = [job], checkError = false, sendError = false, receiptError = false;
@@ -145,6 +200,49 @@ test('main guild uses verified panel membership when public Roblox data lags', a
     assert.equal(h.held.has('new'), true);
     assert.equal(h.held.has('old'), false);
     assert.equal(h.receipts[0].delivered, true);
+});
+
+test('verified Class D reset removes old rank and subscriptions without a second DM or stale public lookup',async()=>{
+    const h=syncHarness({rank:5});
+    const cfg=h.service.config.getAllServerConfigs()[0];
+    cfg.rankMappings[1].roleName='D Class Personnel';
+    h.held.get('old').name='D Class Personnel';
+    const guild=await h.client.guilds.fetch();
+    const member=await guild.members.fetch();
+    member.guild=guild;
+    member.id=job.discord_id;
+    const et=require('../config/departmentRoles.json').et;
+    guild.roles.cache.set(et,{id:et,name:'ET alerts',position:1});
+    h.held.set(et,guild.roles.cache.get(et));
+    h.held.set('new',guild.roles.cache.get('new'));
+    h.held.set('bound',guild.roles.cache.get('bound'));
+    member.roles.remove=async r=>h.held.delete(r.id || r);
+    h.service.database.areSessionNotificationsEnabled=()=>true;
+    h.service.database.recordDepartmentRanks=(_id,_user,ranks)=>{
+        assert.deepEqual(ranks,{});
+        return {et:{rank:4,name:'Engineer'}};
+    };
+    h.service.rankSync={isMainScpGuild:()=>true,withMember:(_guild,_user,fn)=>fn()};
+    h.service.roblox.getUserRankInGroup=async()=>assert.fail('stale lookup');
+    h.setJobs([{...job,kind:'SYNC',department_id:'foundation',payload:{personnelReset:true,mainRank:1}}]);
+    await h.service.poll();
+    assert.equal(h.receipts[0].delivered,true);
+    assert.equal(h.sends.length,0);
+    assert.deepEqual([...h.held.keys()],['old','personal']);
+});
+
+test('reset cannot assign a privileged rank and ambiguous Discord role names are rejected',async()=>{
+    const h=syncHarness();
+    h.service.config.getAllServerConfigs()[0].serverMemberDefaults=true;
+    h.setJobs([{...job,kind:'SYNC',department_id:'foundation',payload:{personnelReset:true,mainRank:5}}]);
+    await h.service.poll();
+    assert.equal(h.receipts[0].delivered,false);
+    const guild=await h.client.guilds.fetch();
+    guild.roles.cache.set('duplicate',{id:'duplicate',name:'Officer',position:2});
+    h.setJobs([{...job,kind:'SYNC',payload:{mainRank:5}}]);
+    await h.service.poll();
+    assert.equal(h.receipts[1].delivered,false);
+    assert.equal(h.calls.length,0);
 });
 
 test('one broken guild does not prevent other guilds syncing and remains retryable', async () => {

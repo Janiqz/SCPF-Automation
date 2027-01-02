@@ -46,6 +46,8 @@ module.exports = {
         services.leaveRoles?.start();
         services.securityNotices?.start();
         services.foundationLive?.start();
+        void require('../services/NoticePreviews').resetPreview(client,services.database)
+            .catch(error => console.warn('[Notices] Personnel reset preview held',error.code || 'unavailable'));
         services.courtNotices?.start();
         if (services.applicationPublishing) {
             services.applicationPublishing.start();

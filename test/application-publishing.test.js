@@ -38,6 +38,8 @@ async function testDurableMessageReuse() {
     const byJob = new Map();
     const message = {
         id: '1666666666666666666',
+        author: { id: 'bot' },
+        embeds: [{ footer: open.embeds[0].data.footer }],
         edit: async () => { edits += 1; },
         delete: async () => { deletes += 1; }
     };
@@ -63,13 +65,19 @@ async function testDurableMessageReuse() {
         }
     };
     const publisher = new ApplicationPublishingService(
-        { channels: { fetch: async () => channel } },
+        { user: { id: 'bot' }, channels: { fetch: async () => channel } },
         database,
         {},
         { apiUrl: 'https://panel.example.test', secret: 'a-secure-test-secret', httpClient: { post: async () => ({}) } }
     );
     const job = action => ({ id: `${action}-${Math.random()}`, action, application: { ...application, id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } });
     await publisher.deliver(job('post'));
+    const tampered = job('delete');
+    tampered.application.discordMessageId = '1777777777777777777';
+    await assert.rejects(publisher.deliver(tampered), /does not match/);
+    message.author.id = 'other';
+    await assert.rejects(publisher.deliver(job('delete')), /not an ATLAS application/);
+    message.author.id = 'bot';
     await publisher.deliver(job('close'));
     await publisher.deliver(job('post'));
     await publisher.deliver(job('delete'));

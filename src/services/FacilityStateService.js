@@ -46,10 +46,12 @@ class FacilityStateService {
         try {
             const response = await this.http.get(this.getEntryUrl(), {
                 headers: { 'x-api-key': this.apiKey },
+                maxRedirects: 0,
                 timeout: 10000
             });
             const snapshot = response && response.data && response.data.value;
-            if (!snapshot || snapshot.SchemaVersion !== 1 || typeof snapshot.Components !== 'object') {
+            if (!snapshot || snapshot.SchemaVersion !== 1 || !snapshot.Components ||
+                typeof snapshot.Components !== 'object' || Array.isArray(snapshot.Components)) {
                 throw new Error('Roblox returned an unsupported facility snapshot.');
             }
             return snapshot;
@@ -80,6 +82,7 @@ class FacilityStateService {
                     'x-api-key': this.apiKey,
                     'Content-Type': 'application/json'
                 },
+                maxRedirects: 0,
                 timeout: 10000
             });
             return command;

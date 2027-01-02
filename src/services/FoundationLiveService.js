@@ -31,10 +31,11 @@ class FoundationLiveService {
     endpoint() { return this.apiUrl + '/api/internal/foundation/live'; }
     request() { return { headers: { Authorization: 'Bearer ' + this.secret }, timeout: 45000, maxRedirects: 0 }; }
     valid(job) {
-        return job && uuid.test(job.id) && uuid.test(job.token) && userId.test(job.user_id)
-            && discordId.test(job.discord_id) && typeof job.kind === 'string'
+        return job && uuid.test(job.id) && uuid.test(job.token) && typeof job.user_id === 'string' && userId.test(job.user_id)
+            && typeof job.discord_id === 'string' && discordId.test(job.discord_id) && typeof job.kind === 'string'
             && /^[a-z]{1,30}$/.test(job.department_id || '')
-            && job.payload && typeof job.payload === 'object' && !Array.isArray(job.payload);
+            && job.payload && typeof job.payload === 'object' && !Array.isArray(job.payload)
+            && (job.kind !== 'PERSONNEL_RESET' || (job.department_id === 'foundation' && job.payload.personnelReset === true));
     }
 
     start() {
@@ -68,7 +69,8 @@ class FoundationLiveService {
         const job = data.job;
         if (!this.valid(job) || job.id !== original.id || job.token !== original.token
             || job.user_id !== original.user_id || job.discord_id !== original.discord_id
-            || job.kind !== original.kind || job.department_id !== original.department_id) throw Error('Job identity changed');
+            || job.kind !== original.kind || job.department_id !== original.department_id
+            || (job.payload.personnelReset === true) !== (original.payload.personnelReset === true)) throw Error('Job identity changed');
         return job;
     }
 
@@ -103,6 +105,8 @@ class FoundationLiveService {
         catch (error) { if (Number(error.code) === 10007) return; throw error; }
         const main = this.rankSync ? this.rankSync.isMainScpGuild(cfg.guildId)
             : cfg.serverMemberDefaults === true || cfg.guildId === process.env.MAIN_SCP_GUILD_ID;
+        const reset = main && fresh.payload.personnelReset === true;
+        if (reset && fresh.payload.mainRank !== 1) throw Error('Unexpected reset rank');
         const result = main && Number.isInteger(fresh.payload.mainRank) && fresh.payload.mainRank > 0
             ? { success: true, rank: fresh.payload.mainRank }
             : await this.roblox.getUserRankInGroup(job.user_id, cfg.robloxGroupId);
@@ -114,7 +118,10 @@ class FoundationLiveService {
         const mapping = cfg.rankMappings?.[String(rank)];
         const targetName = mapping?.roleName || (rank === 0 && main ? 'D Class Personnel' : null);
         if (rank > 0 && !targetName) throw Error('Exact Discord rank mapping missing');
-        const target = targetName ? guild.roles.cache.find(role => role.name === targetName) : null;
+        if (reset && targetName !== 'D Class Personnel') throw Error('Unexpected reset mapping');
+        const matches = targetName ? [...guild.roles.cache.values()].filter(role => role.name === targetName) : [];
+        if (matches.length > 1) throw Error('Ambiguous Discord rank role');
+        const target = matches[0];
         if (targetName && !target) throw Error('Configured rank role missing');
         const managedNames = new Set(Object.values(cfg.rankMappings || {}).map(m => m.roleName));
         if (main) { managedNames.add('D Class Personnel'); managedNames.add('Server Member'); }
@@ -144,11 +151,18 @@ class FoundationLiveService {
             else await member.roles.remove(role, 'Foundation rank reconciliation');
         }
         if (main && this.rankSync) {
-            const snapshot = await this.roblox.getUserRankInGroup(job.user_id,cfg.robloxGroupId);
+            // A verified full reset removes all memberships. Public Roblox lists
+            // may briefly retain old roles and would re-enable department pings.
+            const snapshot = reset ? {success:true,groups:[]} : await this.roblox.getUserRankInGroup(job.user_id,cfg.robloxGroupId);
             if (!snapshot.success) throw Error('Department membership unavailable');
             const verified = await this.check(job,generation);
             if (verified.payload.mainRank != null && verified.payload.mainRank !== rank) throw Error('Main rank changed during synchronisation');
             await DepartmentRoles.reconcile(this.database,member,job.user_id,snapshot.groups,verified.payload.notifiedGroup);
+            if (reset) {
+                const identity = this.database.getVerification(job.discord_id);
+                if (String(identity?.roblox_id) !== job.user_id) throw Error('Identity changed during reset');
+                if (identity.roblox_username) await this.rankSync.syncNickname(member,cfg,identity.roblox_username,rank);
+            }
         }
         this.database.setGuildRank(job.discord_id, cfg.guildId, rank);
     }
@@ -168,6 +182,10 @@ class FoundationLiveService {
                     if (this.preferences && !await this.preferences.canSend(job.discord_id,Notices.categories[job.kind])) throw Error('Recipient disabled DMs');
                     const user = await this.client.users.fetch(job.discord_id);
                     const current = await this.check(job, generation);
+                    if (current.kind === 'PERSONNEL_RESET' && (user.bot || user.id !== current.discord_id ||
+                        String(this.database?.getVerification(current.discord_id)?.roblox_id) !== current.user_id)) {
+                        throw Error('Verified reset recipient changed');
+                    }
                     await user.send(this.buildMessage(current));
                 }
                 if (this.completed.size >= 1000) this.completed.delete(this.completed.keys().next().value);

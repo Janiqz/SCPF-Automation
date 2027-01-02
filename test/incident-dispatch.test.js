@@ -8,6 +8,55 @@ function sample(now,components) {
     return summarizeSnapshot({UpdatedAt:now, Components:components},now);
 }
 const now = 5000;
+test('pipe jobs are counted separately from general damage, only Engineering is alerted above five',()=>{
+    const {buildMessage}=require('../src/services/FacilityStatusPublisher');
+    for(const n of [0,1,5,6,9,10]){
+        const result=buildMessage({UpdatedAt:now,Components:{Pipes:{BrokenCount:n}}},now);
+        const engineering=result.components[2].toJSON().components[0].content;
+        assert.ok(engineering.includes('Sector 2 pipes'));
+        assert.ok(engineering.includes(n ? n+' burst pipe' : 'No bursts reported'));
+        assert.equal(result.summary.level,n===10?'critical':n>5?'degraded':'stable');
+        assert.deepEqual(result.allowedMentions,{parse:[]});
+        const alerts=incidents(result.summary,now);
+        assert.deepEqual(Object.keys(alerts),n>5?['pipes']:[]);
+        if(n>5){
+            const p=notice('pipes',alerts.pipes,now);
+            assert.deepEqual(p.allowedMentions,{parse:[],roles:[roles.et]});
+            assert.match(JSON.stringify(p.components),/Sector 2.*wrench/);
+        }
+    }
+    for(const n of [undefined,'9',6.1,11,-1,null]){
+        const result=sample(now,{Pipes:{BrokenCount:n}});
+        assert.equal(result.brokenPipes,null);
+        assert.deepEqual(incidents(result,now),{});
+    }
+    assert.deepEqual(incidents(summarizeSnapshot({UpdatedAt:now+60,Components:{Pipes:{BrokenCount:6}}},now),now),{});
+});
+
+test('pipe alerts survive restarts and missing reports, and rearm only after confirmed repairs',async()=>{
+    const SQL=await require('sql.js')();
+    const db={db:new SQL.Database(),save(){}};
+    const main={guildId:'main',facilityStatus:{channelId:'feed',departmentAlerts:false}};
+    const sent=[];
+    const client={channels:{fetch:async()=>({guildId:'main',id:'feed',send:async p=>({id:String(sent.push(p))}),messages:{delete:async()=>{}}})}};
+    const start=()=>Object.assign(new IncidentDispatch(client,db),{raid:async()=>0});
+    const pipes=n=>sample(now,{Pipes:{BrokenCount:n}});
+    let d=start();
+    await d.run(main,pipes(6),now);
+    assert.equal(sent.length,0);
+    main.facilityStatus.departmentAlerts=true;
+    await d.run(main,pipes(6),now);
+    d=start();
+    await d.run(main,pipes(undefined),now+5);
+    await d.run(main,{...pipes(0),stale:true},now+10);
+    await d.run(main,pipes(10),now+60);
+    assert.equal(sent.length,1);
+    await d.run(main,pipes(5),now+65);
+    await d.run(main,pipes(6),now+965);
+    await d.run(main,pipes(8),now+3900);
+    assert.equal(sent.length,2);
+    db.db.close();
+});
 test('drill refuses a public channel, uses six separate labelled messages and never repeats',async()=>{
     const SQL=await require('sql.js')();
     const db={db:new SQL.Database(),save(){}};

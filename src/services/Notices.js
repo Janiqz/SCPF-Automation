@@ -31,7 +31,7 @@ const courtTitles = {
 const securityTitles = {ban_account:'Account banned',ban_account_and_ip:'Panel access blocked',logout:'Sessions terminated',
     data_erased:'Panel data erased',ip_data_erased:'Stored IP data erased'};
 const leaveTitles = {submitted:'submitted',approved:'approved',declined:'declined',ended:'ended early',cancelled:'cancelled',deleted:'deleted',revoked:'revoked'};
-const categories = {DISCHARGE:'rank',OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
+const categories = {PERSONNEL_RESET:'rank',DISCHARGE:'rank',OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
     CLEARANCE:'rank',APPOINTED:'rank',RELEASED:'rank',SANCTION:'discipline',RESTORED:'discipline'};
 // Jobs already queued by older panels may still use the original rank summary.
 function liveDescription(kind, description) {
@@ -49,8 +49,19 @@ function liveDescription(kind, description) {
     }
     return value.replace(/(\d)–(?=\d)/g, '$1 to ').replace(/\s*[·•—–]\s*/g, '. ');
 }
+function personnelReset(payload,url,id,preview=false) {
+    const change=payload.removedDepartments === false ? 'We reset your clearance' : 'We removed your department memberships and clearance';
+    const note=String(payload.description || '').trim();
+    return notice('Personnel reset',[
+        preview && '**Preview only. Your account has not changed.**',
+        'Your rank is now Class D. '+change+' so everyone starts under the same rules when AUTO launches. This is not a disciplinary action.',
+        'Send a join request to your chosen department’s Roblox group, then take the assessment under **Join a department** on the panel. AUTO checks your duty time, XP and exam results and offers promotions when you qualify.',
+        note && '**From the Administrator**\n'+clean(note)
+    ],'Open panel',url+'/',id);
+}
 function live(j,url){
     const p=j.payload;
+    if (j.kind === 'PERSONNEL_RESET') return personnelReset(p,url,j.id);
     const [label,section]=({
         DISCHARGE:['View discharge','discharge'],OFFER:['Review promotion','promotions'],MENTION:['Open communication'],DEPT_REVIEW:['Review case','discipline'],
         QUOTA_WARNING:['View quota','quota'],APPOINTED:['View department'],SANCTION:['Review record','discipline'],
@@ -102,4 +113,4 @@ function host(type,title,status,time,url,row){
     if (row) message.components[0].addActionRowComponents(row);
     return message;
 }
-module.exports = {heading,host,notice,live,quota,court,security,leave,application,verification,rank,demotions,session,categories,courtTitles,securityTitles,leaveTitles};
+module.exports = {heading,host,notice,live,personnelReset,quota,court,security,leave,application,verification,rank,demotions,session,categories,courtTitles,securityTitles,leaveTitles};

@@ -22,10 +22,10 @@ class LeaveRoleService{
    else if(item.active)throw Error('The requester is not currently a member of the department server.');
    success=true;
   }catch(e){error=String(e.message||'Role reconciliation failed').slice(0,500);console.warn('[Leave roles]',item.departmentId,error);}
-  await this.http.post(this.endpoint(),{departmentId:item.departmentId,discordId:item.discordId,applied:item.active,success,error},{headers:{Authorization:`Bearer ${this.secret}`},timeout:15000});
+  await this.http.post(this.endpoint(),{departmentId:item.departmentId,discordId:item.discordId,applied:item.active,success,error},{headers:{Authorization:`Bearer ${this.secret}`},timeout: 15000, maxRedirects: 0});
  }
- async poll(){if(this.running)return;this.running=true;try{const {data}=await this.http.get(this.endpoint(),{headers:{Authorization:`Bearer ${this.secret}`},timeout:15000});for(const item of data.assignments||[]){try{await this.reconcile(item)}catch(e){console.warn('[Leave roles] Tracking failed:',e.message);}}}catch(e){console.warn('[Leave roles] Poll failed:',e.message)}finally{this.running=false;}}
- start(){if(this.timer||!/^https?:\/\//.test(this.apiUrl)||this.secret.length<16)return;this.poll();this.timer=setInterval(()=>this.poll(),180000);this.timer.unref?.();}
+ async poll(){if(this.running)return;this.running=true;try{const {data}=await this.http.get(this.endpoint(),{headers:{Authorization:`Bearer ${this.secret}`},timeout: 15000, maxRedirects: 0});for(const item of data.assignments||[]){try{await this.reconcile(item)}catch(e){console.warn('[Leave roles] Tracking failed:',e.message);}}}catch(e){console.warn('[Leave roles] Poll failed:',e.message)}finally{this.running=false;}}
+ start(){if(this.timer||!/^https:\/\//.test(this.apiUrl)||this.secret.length<16)return;this.poll();this.timer=setInterval(()=>this.poll(),180000);this.timer.unref?.();}
  stop(){if(this.timer)clearInterval(this.timer);this.timer=null;}
 }
 module.exports=LeaveRoleService;

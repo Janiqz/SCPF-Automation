@@ -15,7 +15,7 @@ class QuotaNotificationService {
     }
 
     isConfigured() {
-        return /^https?:\/\//.test(this.apiUrl) && this.secret.length >= 16;
+        return /^https:\/\//.test(this.apiUrl) && this.secret.length >= 16;
     }
 
     endpoint() {
@@ -39,7 +39,7 @@ class QuotaNotificationService {
             error: error ? String(error).slice(0, 500) : undefined
         }, {
             headers: { Authorization: `Bearer ${this.secret}` },
-            timeout: 10000
+            timeout: 10000, maxRedirects: 0
         });
     }
 
@@ -78,7 +78,7 @@ class QuotaNotificationService {
         try {
             const response = await this.http.get(this.endpoint(), {
                 headers: { Authorization: `Bearer ${this.secret}` },
-                timeout: 15000
+                timeout: 15000, maxRedirects: 0
             });
             const jobs = Array.isArray(response.data && response.data.jobs) ? response.data.jobs : [];
             for (const job of jobs) await this.deliver(job);

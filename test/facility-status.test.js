@@ -63,10 +63,11 @@ function snapshot(overrides = {}) {
     const persistentPublisher = new FacilityStatusPublisher({
         user: { id: 'bot' },
         channels: { fetch: async () => ({
+            guildId: 'guild',
             isTextBased: () => true,
             messages: { fetch: async messageId => {
                 assert.strictEqual(messageId, 'saved-message');
-                return { id: messageId, edit: async () => { statusEdits += 1; } };
+                return { id: messageId, author: { id: 'bot' }, edit: async () => { statusEdits += 1; } };
             } },
             send: async () => { statusSends += 1; throw new Error('A restored feed must not be reposted.'); }
         }) }
@@ -86,6 +87,9 @@ function snapshot(overrides = {}) {
     await persistentPublisher.publish(persistedConfig, snapshot());
     assert.strictEqual(statusEdits, 1);
     assert.strictEqual(statusSends, 0);
+    await assert.rejects(persistentPublisher.publish({ ...persistedConfig, guildId: 'wrong-guild' },snapshot()),/unavailable/);
+    await assert.rejects(persistentPublisher.findStatusMessage({messages:{fetch:async()=>({author:{id:'other'}})}},'saved-message'),/different author/);
+    assert.strictEqual(statusEdits, 1);
 
     const emergencyData = snapshot();
     emergencyData.Components = { ...emergencyData.Components, Alarms: { ActivePanelId: 'BreachAlarm' } };

@@ -10,7 +10,7 @@ class NotificationPreferenceService {
     }
 
     isConfigured() {
-        return /^https?:\/\//.test(this.apiUrl) && this.secret.length >= 16;
+        return /^https:\/\//.test(this.apiUrl) && this.secret.length >= 16;
     }
 
     async canSend(discordId, category) {

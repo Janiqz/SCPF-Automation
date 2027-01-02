@@ -50,7 +50,10 @@ function feed(s, activity, alarm, row) {
     const systems = (name,broken,total)=>'**'+name+'**  '+(total?(total-broken)+' of '+total+' operational':broken?broken+' out of service':'Awaiting inspection');
     const engineering = [systems('Lighting',s.brokenLights,s.totalLights),
         systems('Security scanners',s.brokenScanners,s.totalScanners),
-        systems('Elevators',s.brokenElevators,s.totalElevators)+(s.disabledElevators?' ('+s.disabledElevators+' disabled)':'')].join('\n');
+        systems('Elevators',s.brokenElevators,s.totalElevators)+(s.disabledElevators?' ('+s.disabledElevators+' disabled)':''),
+        '**Sector 2 pipes**  '+(s.brokenPipes == null ? 'Awaiting inspection' : s.brokenPipes === 0 ? 'No bursts reported' :
+            s.brokenPipes === 1 ? '1 burst pipe needs repair' : s.brokenPipes+' burst pipes need repair'+
+            (s.brokenPipes === 10 ? ' (critical)' : ''))].join('\n');
     const ratio = s.capacity ? Math.max(0,Math.min(10,Math.round(10*s.stock/s.capacity))) : 0;
     const food = s.capacity ? '**Cafeteria reserves**\n'+s.stock+' of '+s.capacity+' units\n'+
         '▰'.repeat(ratio)+'▱'.repeat(10-ratio)+'   '+Math.round(100*s.stock/s.capacity)+'%' : 'No stock report yet.';

@@ -41,7 +41,7 @@ function summarizeSnapshot(snapshot, nowSeconds = Math.floor(Date.now() / 1000),
     const scps = getScpSummary(components);
     const updatedAt = numeric(snapshot.UpdatedAt);
     const age = updatedAt > 0 ? Math.max(0, nowSeconds - updatedAt) : Infinity;
-    const stale = age > staleSeconds;
+    const stale = age > staleSeconds || updatedAt > nowSeconds + 30;
     const activeAlarm = typeof alarms.ActivePanelId === 'string' ? alarms.ActivePanelId : '';
     const brokenLights = numeric(lights.BrokenCount);
     const totalLights = numeric(lights.TotalLights || lights.TotalCount);
@@ -52,6 +52,9 @@ function summarizeSnapshot(snapshot, nowSeconds = Math.floor(Date.now() / 1000),
     const totalElevators = numeric(elevators.TotalElevators);
     const brokenScanners = numeric(scanners.BrokenCount);
     const totalScanners = numeric(scanners.TotalScanners || scanners.TotalCount);
+    const bursts = components.Pipes?.BrokenCount;
+    // Older servers don't report pipe jobs. Never interpret missing data as a repair.
+    const brokenPipes = Number.isInteger(bursts) && bursts >= 0 && bursts <= 10 ? bursts : null;
     const thresholds = activityConfig.facilityHealth || {};
     const lightsDegradedAt = Math.max(1, numeric(thresholds.brokenLightsDegraded, 40));
     const elevatorsDegradedAt = Math.max(1, numeric(thresholds.brokenElevatorsDegraded, 1));
@@ -65,8 +68,8 @@ function summarizeSnapshot(snapshot, nowSeconds = Math.floor(Date.now() / 1000),
         if (store?.TotalCapacity > 0 && store.TotalStock === 0) empty.push(name);
     }
     let level = 'stable';
-    if (damage === 'Critical' || paidRiot.Active === true || activeAlarm || scps.breached.length > 0 || scps.incidents.length > 0) level = 'critical';
-    else if (damage || empty.length || lowStock) level = 'degraded';
+    if (brokenPipes === 10 || damage === 'Critical' || paidRiot.Active === true || activeAlarm || scps.breached.length > 0 || scps.incidents.length > 0) level = 'critical';
+    else if (brokenPipes > 5 || damage || empty.length || lowStock) level = 'degraded';
 
     return {
         level, damage, empty, casualties: components.Casualties || {}, auto:components.AutoBreach,
@@ -86,6 +89,7 @@ function summarizeSnapshot(snapshot, nowSeconds = Math.floor(Date.now() / 1000),
         disabledElevators,
         totalElevators,
         brokenScanners,
+        brokenPipes,
         totalScanners,
         paidRiot: {
             active: paidRiot.Active === true,
@@ -192,7 +196,7 @@ class FacilityStatusPublisher {
             if (!settings || !settings.channelId || this.database.getFacilityStatusMessage(config.guildId)) continue;
             try {
                 const channel = await this.client.channels.fetch(settings.channelId);
-                if (!channel || !channel.isTextBased()) continue;
+                if (!channel || channel.guildId !== config.guildId || !channel.isTextBased()) continue;
                 const message = await this.findStatusMessage(channel, settings.messageId);
                 if (!message) continue;
                 settings.enabled = true;
@@ -257,7 +261,11 @@ class FacilityStatusPublisher {
 
     async findStatusMessage(channel, messageId) {
         if (messageId) {
-            try { return await channel.messages.fetch(messageId); }
+            try {
+                const message = await channel.messages.fetch(messageId);
+                if (!this.client.user?.id || message.author?.id !== this.client.user.id) throw Error('The saved site feed belongs to a different author.');
+                return message;
+            }
             catch (error) { if (Number(error.code) !== 10008) throw error; }
         }
         const recent = await channel.messages.fetch({ limit: 50 });
@@ -270,7 +278,7 @@ class FacilityStatusPublisher {
     async publish(config, snapshot) {
         const settings = config.facilityStatus;
         const channel = await this.client.channels.fetch(settings.channelId);
-        if (!channel || !channel.isTextBased()) throw new Error('Configured facility channel is unavailable.');
+        if (!channel || channel.guildId !== config.guildId || !channel.isTextBased()) throw new Error('Configured facility channel is unavailable.');
         const { summary, ...payload } = buildMessage(snapshot, undefined, settings.activity);
         let message = await this.findStatusMessage(channel, settings.messageId);
         if (message) {
@@ -293,6 +301,7 @@ class FacilityStatusPublisher {
     }
 
     async setup(interaction, channel, departmentAlerts) {
+        if (channel.guildId !== interaction.guildId || !channel.isTextBased()) throw new Error('Choose a text channel in this server.');
         const config = this.configManager.getServerConfig(interaction.guildId);
         if (!config) throw new Error('This Discord server has no bot configuration yet.');
         const previousSettings = config.facilityStatus ? { ...config.facilityStatus } : null;
@@ -321,7 +330,7 @@ class FacilityStatusPublisher {
             && previousSettings.channelId !== channel.id) {
             try {
                 const oldChannel = await this.client.channels.fetch(previousSettings.channelId);
-                if (oldChannel && oldChannel.isTextBased()) {
+                if (oldChannel?.guildId === interaction.guildId && oldChannel.isTextBased()) {
                     const oldMessage = await this.findStatusMessage(oldChannel, previousSettings.messageId);
                     if (oldMessage) await oldMessage.delete();
                 }
@@ -351,7 +360,7 @@ class FacilityStatusPublisher {
         const settings = config.facilityStatus;
         try {
             const channel = await this.client.channels.fetch(settings.channelId);
-            if (channel && channel.isTextBased() && settings.messageId) {
+            if (channel?.guildId === guildId && channel.isTextBased() && settings.messageId) {
                 const message = await channel.messages.fetch(settings.messageId);
                 await message.edit(Site.edit(Site.card({
                     title: 'Area 37 updates paused', body: 'The server owner has turned off live site updates.'

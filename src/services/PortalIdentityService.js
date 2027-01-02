@@ -11,7 +11,7 @@ class PortalIdentityService {
         this.timer = null;
     }
 
-    isConfigured() { return Boolean(this.baseUrl && this.secret); }
+    isConfigured() { return this.baseUrl.startsWith('https://') && this.secret.length >= 16; }
 
     async fetchIdentities(filters = {}) {
         if (!this.isConfigured()) throw new Error('Portal identity sync is not configured.');

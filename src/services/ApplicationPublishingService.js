@@ -24,11 +24,20 @@ class ApplicationPublishingService {
     }
 
     isConfigured() {
-        return /^https?:\/\//.test(this.apiUrl) && this.secret.length >= 16;
+        return /^https:\/\//.test(this.apiUrl) && this.secret.length >= 16;
     }
 
     endpoint() {
         return `${this.apiUrl}/api/internal/applications/jobs`;
+    }
+
+    async announcement(channel, messageId) {
+        const message = await channel.messages.fetch(String(messageId));
+        if (!this.client.user?.id || message.author?.id !== this.client.user.id ||
+            message.embeds?.[0]?.footer?.text !== 'Janiqz SCPF Personnel Applications') {
+            throw Error('Message is not an ATLAS application announcement.');
+        }
+        return message;
     }
 
     buildMessage(application, closed = false) {
@@ -63,7 +72,7 @@ class ApplicationPublishingService {
             messageId: details.messageId
         }, {
             headers: { Authorization: `Bearer ${this.secret}` },
-            timeout: 10000
+            timeout: 10000, maxRedirects: 0
         });
     }
 
@@ -97,13 +106,16 @@ class ApplicationPublishingService {
         const channel = await this.client.channels.fetch(this.channelId);
         if (!channel || !channel.isTextBased()) throw new Error('The configured announcement channel is unavailable.');
         const existing = this.database.getLatestPortalApplicationDispatch(application.id);
+        if (existing && application.discordMessageId && String(existing.message_id) !== String(application.discordMessageId)) {
+            throw Error('Application message does not match the original announcement.');
+        }
         const messageId = application.discordMessageId || (existing && existing.message_id);
         let message;
 
         if (job.action === 'delete') {
             if (messageId) {
                 try {
-                    message = await channel.messages.fetch(String(messageId));
+                    message = await this.announcement(channel,messageId);
                     await message.delete();
                     this.database.setPortalApplicationDispatch(job.id, application.id, channel.guild.id, channel.id, messageId);
                 } catch (error) {
@@ -115,7 +127,7 @@ class ApplicationPublishingService {
         }
 
         if (messageId) {
-            message = await channel.messages.fetch(String(messageId));
+            message = await this.announcement(channel,messageId);
             await message.edit({
                 content: null,
                 ...this.buildMessage(application, job.action === 'close'),
@@ -141,7 +153,7 @@ class ApplicationPublishingService {
         try {
             const response = await this.http.get(this.endpoint(), {
                 headers: { Authorization: `Bearer ${this.secret}` },
-                timeout: 15000
+                timeout: 15000, maxRedirects: 0
             });
             const jobs = Array.isArray(response.data && response.data.jobs) ? response.data.jobs : [];
             for (const job of jobs) {

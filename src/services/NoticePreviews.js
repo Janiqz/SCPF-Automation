@@ -66,4 +66,30 @@ async function deliver(service){
         } finally { await post({id:data.id,sent,count}); }
     } catch(error){ console.warn('[Notices] Preview delivery held',error.code||error.response?.status||'offline'); }
 }
-module.exports={gallery,deliver};
+// This is an Administrator-requested preview, independent of the sample gallery.
+// Persist the claim before sending. A lost Discord response must not cause a
+// second DM on restart, even after Discord's nonce window expires.
+async function resetPreview(client,database) {
+    const db=database.db;
+    db.run('CREATE TABLE IF NOT EXISTS personnel_reset_preview (recipient TEXT PRIMARY KEY, message_id TEXT)');
+    if (db.exec('SELECT 1 FROM personnel_reset_preview WHERE recipient=?',[OWNER]).length) return;
+    const owner=await client.users.fetch(OWNER);
+    if (owner.id !== OWNER || owner.bot) throw Error('Recipient mismatch');
+    const message=N.personnelReset({},'https://janiqzscpf.info','a37personnelresetpreview',true);
+    db.run('INSERT OR IGNORE INTO personnel_reset_preview (recipient) VALUES (?)',[OWNER]);
+    if (!db.getRowsModified()) return;
+    database.save();
+    try {
+        const sent=await owner.send(message);
+        db.run('UPDATE personnel_reset_preview SET message_id=? WHERE recipient=?',[sent.id,OWNER]);
+        database.save();
+    } catch (error) {
+        // Discord definitively refused delivery. Only this case can retry on startup.
+        if (Number(error.code) === 50007) {
+            db.run('DELETE FROM personnel_reset_preview WHERE recipient=? AND message_id IS NULL',[OWNER]);
+            database.save();
+        }
+        throw error;
+    }
+}
+module.exports={gallery,deliver,resetPreview};

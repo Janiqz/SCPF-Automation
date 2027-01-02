@@ -109,11 +109,11 @@ module.exports = {
                     .setColor(0x2b2c30)
                     .setTitle('📋 Foundation Applications')
                     .setDescription(
-                        'Click a button below to submit an application for the corresponding rank.\n\n' +
-                        '**Requirements:**\n' +
-                        '• Must be verified with `/verify`\n' +
-                        '• Must meet rank requirements\n' +
-                        '• Must wait for cooldown period between applications'
+                        'Choose the rank you want to apply for.\n\n' +
+                        'Before applying, ' +
+                        'link your account with `/verify` and ' +
+                        'check that you meet the rank requirements. ' +
+                        'If you applied before, wait until your cooldown ends.'
                     )
                     .setFooter({
                         text: 'Applications are reviewed by staff'

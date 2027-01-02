@@ -68,7 +68,7 @@ async function reconcile(db, member, account, snapshot, notifiedGroup) {
         if (changes.length) {
             try {
                 if (await member.client.notificationPreferences.canSend(id,'rank') && String(verified()) === String(account)) {
-                    const lines = changes.map(k => k.toUpperCase()+' · '+previous[k].name+' → '+ranks[k].name);
+                    const lines = changes.map(k => 'Your rank in '+k.toUpperCase()+' changed from '+previous[k].name+' to '+ranks[k].name+'.');
                     await member.send(Notices.demotions(lines));
                 }
             } catch (error) { console.warn('[DepartmentRoles] Demotion DM unavailable', id, error.code); }

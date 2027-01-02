@@ -44,7 +44,7 @@ module.exports = {
                     },
                     {
                         name: 'Warning',
-                        value: '• This will remove your verification **across all servers** using this bot\n• All your synced roles and nicknames will be removed\n• You will need to verify again to use rank sync features',
+                        value: 'You will lose verification, synced roles and nicknames **on every server that uses this bot**. Verify again to sync your rank.',
                         inline: false
                     }
                 )

@@ -298,7 +298,7 @@ class SessionAnnouncementService {
         );
         const announcement = await channel.send(Site.card({
             title: this.render(template.startTitle, context), body: this.render(template.startDescription, context),
-            detail: Site.clean(reason)+'\n-# Hosted by <@'+interaction.user.id+'> · Started <t:'+now+':R>',
+            detail: Site.clean(reason)+'\n-# <@'+interaction.user.id+'> started this session <t:'+now+':R>',
             mention, banner, row
         }));
         settings.activity.announcementChannelId = channel.id;
@@ -346,7 +346,7 @@ class SessionAnnouncementService {
             await announcement.edit(Site.edit(Site.card({
                 title: this.render(template.endTitle || 'Area 37 session ended', context),
                 body: this.render(template.endDescription || 'Thanks for joining us at Area 37.', context),
-                detail: '-# Auto-deletes after '+deleteAfterMinutes+' minutes · <t:'+activity.deleteAt+':R>',
+                detail: '-# This post expires <t:'+activity.deleteAt+':R>',
                 banner
             })));
         }

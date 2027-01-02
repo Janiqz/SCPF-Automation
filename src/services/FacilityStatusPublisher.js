@@ -263,7 +263,7 @@ class FacilityStatusPublisher {
         const recent = await channel.messages.fetch({ limit: 50 });
         return recent.find(candidate => candidate.author.id === this.client.user.id && (
             candidate.embeds?.some(embed => embed.footer?.text === 'Area 37 Facility Status • updates automatically')
-            || candidate.components?.some(box => box.components?.[0]?.content?.includes('## '+Site.marker+'\n'))
+            || candidate.components?.some(box => Site.isFeed(box.components?.[0]?.content))
         )) || null;
     }
 
@@ -354,7 +354,7 @@ class FacilityStatusPublisher {
             if (channel && channel.isTextBased() && settings.messageId) {
                 const message = await channel.messages.fetch(settings.messageId);
                 await message.edit(Site.edit(Site.card({
-                    title: 'Area 37 · Feed paused', body: 'The server owner has turned off live site updates.'
+                    title: 'Area 37 updates paused', body: 'The server owner has turned off live site updates.'
                 })));
             }
         } catch (error) {

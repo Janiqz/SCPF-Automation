@@ -62,7 +62,7 @@ module.exports = {
             .setColor(0xffffff)
             .setTitle(title)
             .setDescription(message)
-            .setAuthor({ name: 'SCP FOUNDATION · GLOBAL ANNOUNCEMENT' })
+            .setAuthor({ name: 'SCP Foundation announcement' })
             .setFooter({ text: `Issued by ${interaction.user.tag}` })
             .setTimestamp();
         if (image) embed.setImage(image);
@@ -95,7 +95,7 @@ module.exports = {
         const lines = [`✅ Global announcement sent to **${sent.length}/${results.length}** configured servers.`];
         if (failed.length) {
             lines.push('', '**Could not send to:**');
-            lines.push(...failed.slice(0, 10).map(result => `• ${result.name}: ${result.error}`));
+            lines.push(...failed.slice(0, 10).map(result => `${result.name}: ${result.error}`));
         }
         return interaction.editReply(lines.join('\n'));
     }

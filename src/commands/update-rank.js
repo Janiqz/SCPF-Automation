@@ -96,7 +96,7 @@ module.exports = {
             embed.addFields(
                 {
                     name: 'Current Rank',
-                    value: `${syncResult.rank} - ${syncResult.roleName}`,
+                    value: `${syncResult.roleName} (rank ${syncResult.rank})`,
                     inline: true
                 }
             );
@@ -128,7 +128,7 @@ module.exports = {
             if (syncResult.departments) {
                 embed.addFields({name:'Department notifications', value:syncResult.departments.warning || (syncResult.departments.subscribed
                     ? syncResult.departments.count+' department role(s) active'
-                    : 'Off · enable session notifications in the site feed')});
+                    : 'Off. Turn on session notifications in the site feed.')});
             }
             void interaction.client.foundationLive?.refresh(targetUser.id);
             await interaction.editReply({ content:null, embeds: [embed] });
@@ -159,7 +159,7 @@ module.exports = {
                                 },
                                 {
                                     name: 'New Rank',
-                                    value: `${syncResult.rank} - ${syncResult.roleName}`,
+                                    value: `${syncResult.roleName} (rank ${syncResult.rank})`,
                                     inline: true
                                 }
                             )

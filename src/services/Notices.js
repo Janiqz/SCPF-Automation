@@ -33,20 +33,36 @@ const securityTitles = {ban_account:'Account banned',ban_account_and_ip:'Panel a
 const leaveTitles = {submitted:'submitted',approved:'approved',declined:'declined',ended:'ended early',cancelled:'cancelled',deleted:'deleted',revoked:'revoked'};
 const categories = {DISCHARGE:'rank',OFFER:'promotion',MENTION:'mention',DEPT_REVIEW:'discipline',QUOTA_WARNING:'warning',
     CLEARANCE:'rank',APPOINTED:'rank',RELEASED:'rank',SANCTION:'discipline',RESTORED:'discipline'};
+// Jobs already queued by older panels may still use the original rank summary.
+function liveDescription(kind, description) {
+    const value = String(description ?? '').replace(/^Appointment confirmed\. /,'').replace(/^AUTOMATED HOLD \/ /,'');
+    const [summary, ...details] = value.split(/(?<= · Level \d+\.)\s+/);
+    const duties = details.join(' ');
+    const parts = summary.split(' · ');
+    const level = parts.at(-1);
+    if (['APPOINTED', 'OFFER'].includes(kind) && [2,3].includes(parts.length) && /^Level \d+\.$/.test(level)) {
+        const rank = parts.at(-2);
+        const action = kind === 'OFFER' ? 'You have been offered the rank of '+rank :
+            parts.length === 3 ? 'You joined '+parts[0]+'. Your rank is '+rank : 'Your new rank is '+rank;
+        return action+'. '+(kind === 'OFFER' ? 'The clearance for this rank is ' : 'Your clearance is ')+level+
+            (duties ? ' '+duties.replace(/Weekly upkeep (\d+) minutes\./, 'You need $1 minutes on duty each week.') : '');
+    }
+    return value.replace(/(\d)–(?=\d)/g, '$1 to ').replace(/\s*[·•—–]\s*/g, '. ');
+}
 function live(j,url){
     const p=j.payload;
     const [label,section]=({
         DISCHARGE:['View discharge','discharge'],OFFER:['Review promotion','promotions'],MENTION:['Open communication'],DEPT_REVIEW:['Review case','discipline'],
         QUOTA_WARNING:['View quota','quota'],APPOINTED:['View department'],SANCTION:['Review record','discipline'],
     })[j.kind] || ['Open panel'];
-    const title=sentence(String(p.title || 'Personnel notice').trim() || 'Personnel notice').replace(/^Iia /,'IIA ');
+    const title=sentence(String(p.title || 'Personnel notice').trim() || 'Personnel notice').replace(/^Iia /,'IIA ').replace(/\s*[·•—–]\s*/g, ' for ');
     const quote = j.kind==='MENTION' && p.excerpt ? '> '+clean(p.excerpt)+(p.excerpt.length>1200?'…':'') : '';
-    return notice(title,[clean(p.description).replace(/^Appointment confirmed\. /,'').replace(/^AUTOMATED HOLD \/ /,''),quote],label,
+    return notice(title,[clean(liveDescription(j.kind,p.description)),quote],label,
         department(url,j.department_id,section),j.id);
 }
 function quota(j,url,duration){
     return notice(j.notification_type==='missed'?'Weekly quota missed':'Weekly quota reminder',
-        ['**'+clean(j.departmentName)+'** · Week of '+clean(j.week_start),
+        ['**'+clean(j.departmentName)+'**\nWeek of '+clean(j.week_start),
         duration(j.earned_seconds)+' of '+duration(j.required_seconds)+' recorded.'],
         'View quota',department(url,j.department_id,'quota'),j.id);
 }
@@ -60,10 +76,10 @@ function security(j,url){
 }
 function leave(j,url){
     return notice('Leave '+(leaveTitles[j.outcome]||'updated'),[clean(j.departmentName),
-        clean(j.startDate)+' to '+clean(j.endDate)+' · UTC',clean(j.reason)],'View leave',department(url,j.department_id,'leave'),j.id);
+        clean(j.startDate)+' to '+clean(j.endDate)+' (UTC)',clean(j.reason)],'View leave',department(url,j.department_id,'leave'),j.id);
 }
 function application(accepted,name,dept,reason,reapply){
-    return notice(accepted?'Application accepted':'Application declined',[clean(name)+' · '+clean(dept),clean(reason),
+    return notice(accepted?'Application accepted':'Application declined',[clean(name)+' ('+clean(dept)+')',clean(reason),
         reapply && 'You can reapply in three days.'],'Open departments',base()+'/');
 }
 function verification(verified,role){
@@ -75,14 +91,14 @@ function demotions(lines) {
     return notice('Department demotion',lines.map(clean),'View departments',base()+'/');
 }
 function rank(name,previous,current,demotion=false){
-    return notice(demotion?'Demotion confirmed':'Rank updated',[clean(name),[previous,current].filter(Boolean).map(clean).join(' → ')],'View departments',base()+'/');
+    return notice(demotion?'Demotion confirmed':'Rank updated',[clean(name), previous && current ? 'Your rank changed from '+clean(previous)+' to '+clean(current)+'.' : clean(current || previous)],'View departments',base()+'/');
 }
 function session(activity,url){
-    return notice('Session reminder',[clean(activity.displayName||'Area 37')+' · Started <t:'+activity.startedAt+':R>',
+    return notice('Session reminder',[clean(activity.displayName||'Area 37')+' started <t:'+activity.startedAt+':R>',
         'If the session has finished, run `/session end`.'],'Facility status',url);
 }
 function host(type,title,status,time,url,row){
-    const message=notice(type+' controls',[clean(title),status+' · '+time],'View post',url);
+    const message=notice(type+' controls',[clean(title),status,time],'View post',url);
     if (row) message.components[0].addActionRowComponents(row);
     return message;
 }

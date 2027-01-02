@@ -17,13 +17,13 @@ function incidents(s, now) {
     const list = {};
     if (!s || s.stale) return list;
     const escaped = [...s.scps.breached, ...s.scps.incidents];
-    const location = s.auto?.TriggeredAt > now-180 && escaped.includes(s.auto.SCP) ? ' · Last seen near '+Site.clean(s.auto.Location) : '';
-    if (escaped.length) list.breach = ['Containment breach', Site.clean(escaped.join(', '))+location+' · Secure the area and coordinate recontainment.'];
+    const location = s.auto?.TriggeredAt > now-180 && escaped.includes(s.auto.SCP) ? '. Last seen near '+Site.clean(s.auto.Location) : '';
+    if (escaped.length) list.breach = ['Containment breach', Site.clean(escaped.join(', '))+location+'. Secure the area and restore containment.'];
     if (s.paidRiot.active && (!s.paidRiot.endsAt || s.paidRiot.endsAt > now))
         list.riot = ['Paid Class-D riot', 'Secure Class-D access points and coordinate with site command.'];
-    if (s.damage) list.damage = ['Site integrity · '+s.damage,
+    if (s.damage) list.damage = [s.damage === 'Critical' ? 'Critical site damage' : 'Site damage',
         'Coordinate repairs and supplies. Out of service: '+s.brokenLights+' lights, '+s.brokenScanners+' scanners and '+s.brokenElevators+' elevators.'];
-    if (s.empty.length) list.stock = ['Restock needed', Site.clean(s.empty.join(', '))+' · No stock remaining. Arrange a delivery.'];
+    if (s.empty.length) list.stock = ['Restock needed', 'Send supplies to '+Site.clean(s.empty.join(', '))+'. Stock has run out.'];
     const c = s.casualties;
     if (c.TriggeredAt <= now && c.TriggeredAt > now-180 && c.PeakCount >= 3)
         list.medical = ['Medical response needed', Number(c.PeakCount)+' personnel died within one minute. Set up triage and check for survivors.'];
@@ -34,10 +34,10 @@ function notice(kind, [title, body], now, exercise=false) {
     const ids = routes[kind].map(key => roles[key]);
     if (ids.some(id => !/^\d{16,20}$/.test(id))) throw Error('Missing incident role for '+kind);
     return Site.card({
-        title:exercise?'TEST · '+title:title, body:exercise?'**Exercise only. No response required.**\n'+body:body,
+        title:exercise?'Exercise: '+title:title, body:exercise?'**Exercise only. No response required.**\n'+body:body,
         accent: {medical:0x509ddd, stock:0xd59245, damage:0xeab047}[kind] || 0xcd5353,
         mention: {content: ids.map(id => '<@&'+id+'>').join(' '), allowedMentions:{parse:[], roles:ids}},
-        detail:(exercise?'Area 37  /  Communications exercise':'[Respond at Area 37](https://www.roblox.com/games/5161073653/Area-37-Reimagined)')+'\n-# Auto-deletes after 30 minutes · <t:'+(now+lifetime)+':R>'
+        detail:(exercise?'Area 37 communications exercise':'[Respond at Area 37](https://www.roblox.com/games/5161073653/Area-37-Reimagined)')+'\n-# This alert expires after 30 minutes (<t:'+(now+lifetime)+':R>).'
     });
 }
 

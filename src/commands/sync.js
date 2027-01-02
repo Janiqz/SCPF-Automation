@@ -49,7 +49,7 @@ module.exports = {
                 .addFields(
                     {
                         name: 'Current Rank',
-                        value: `${syncResult.rank} - ${syncResult.roleName}`,
+                        value: `${syncResult.roleName} (rank ${syncResult.rank})`,
                         inline: true
                     }
                 )
@@ -58,13 +58,13 @@ module.exports = {
             if (syncResult.departments) {
                 embed.addFields({name:'Department notifications', value:syncResult.departments.warning || (syncResult.departments.subscribed
                     ? syncResult.departments.count+' department role(s) active'
-                    : 'Off · enable session notifications in the site feed')});
+                    : 'Off. Turn on session notifications in the site feed.')});
             }
 
             if (syncResult.rankChanged) {
                 embed.addFields({
                     name: 'Rank Changed',
-                    value: `${syncResult.previousRank} → ${syncResult.rank}`,
+                    value: `Changed from ${syncResult.previousRank} to ${syncResult.rank}`,
                     inline: true
                 });
             }

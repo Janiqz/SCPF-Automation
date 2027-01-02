@@ -31,6 +31,7 @@ test('owner gallery has no active buttons, recipient overrides or case effects',
         for(const card of message.components){
             assert.equal(card.accent_color,0xffffff);
             assert.match(card.components[0].content,/Design preview/);
+            assert.doesNotMatch(card.components[0].content, /[·•—–]/);
             for(const row of card.components){
                 for(const button of row.components||[])assert.equal(button.disabled,true);
             }
@@ -60,4 +61,27 @@ test('optional court notices do not establish service',async()=>{
     await service.deliver({id,kind:'serve',discord_id:owner});
     assert.equal(receipts[0].delivered,false);
     assert.equal(receipts[0].skipped,true);
+});
+
+test('queued personnel notices explain admission and distinguish offers from changes', () => {
+    const notices = require('../src/services/Notices');
+    const text = (kind, description) => notices.live({kind, payload:{description}},apiUrl)
+        .components[0].toJSON().components[0].content;
+    const duties = 'Respond to breaches and secure containment routes.';
+    const admission = text('APPOINTED', 'MTF · Probationary · Level 0. '+duties);
+    assert.ok(admission.endsWith('You joined MTF. Your rank is Probationary. Your clearance is Level 0. '+duties));
+    const offer = text('OFFER', 'Recruit · Level 1. '+duties+' Weekly upkeep 90 minutes.');
+    assert.ok(offer.includes('offered the rank of Recruit'));
+    assert.ok(offer.includes('90 minutes on duty each week'));
+    assert.doesNotMatch(offer, /[·•—–]|Your new rank/);
+    const current = 'You joined the Security Department as a Recruit.';
+    assert.ok(text('APPOINTED', current).endsWith(current));
+});
+
+test('site feed keeps recognising older posts without displaying the old title', () => {
+    const site = require('../src/services/SiteFeed');
+    assert.ok(site.isFeed('## Area 37 · Site feed\n'));
+    assert.ok(site.isFeed('## '+site.marker+'\n'));
+    assert.ok(!site.isFeed('## Area 37 drill\n'));
+    assert.doesNotMatch(site.marker, /[·•—–]/);
 });

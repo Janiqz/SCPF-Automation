@@ -192,7 +192,7 @@ module.exports = {
         // ----------------------------------------------------
         const modal = new ModalBuilder()
             .setCustomId(`recruit_modal_${interaction.id}`)
-            .setTitle(`${style.label} - Details`);
+            .setTitle(`${style.label} details`);
 
         const requirementsInput = new TextInputBuilder()
             .setCustomId('requirements')
@@ -306,7 +306,7 @@ module.exports = {
                         if (logChannel) {
                             const logEmbed = new EmbedBuilder()
                                 .setColor(style.color)
-                                .setTitle(`Recruitment Post Created - ${style.label}`)
+                                .setTitle(`${style.label} recruitment post created`)
                                 .addFields(
                                     { name: 'Created By', value: `${interaction.user.tag} (${interaction.user.id})`, inline: true },
                                     { name: 'Channel', value: `${channel}`, inline: true },
@@ -364,7 +364,7 @@ module.exports = {
         await modalSubmission.editReply({
             content: dmMessage
                 ? `✅ ${style.label} embed posted to ${channel}! Check your DMs for controls to start, delay, cancel, or end the session.`
-                : `✅ ${style.label} embed posted to ${channel}! I couldn't DM you a control panel - please enable DMs from server members if you want to manage this session.`
+                : `✅ ${style.label} embed posted to ${channel}! I couldn't DM you a control panel. Enable DMs from server members if you want to manage this session.`
         });
 
         if (!dmMessage) {
@@ -506,7 +506,7 @@ module.exports = {
                     if (logChannel) {
                         const logEmbed = new EmbedBuilder()
                             .setColor(style.color)
-                            .setTitle(`Recruitment Post Created - ${style.label}`)
+                            .setTitle(`${style.label} recruitment post created`)
                             .addFields(
                                 { name: 'Created By', value: `${interaction.user.tag} (${interaction.user.id})`, inline: true },
                                 { name: 'Channel', value: `${channel}`, inline: true },

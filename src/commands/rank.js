@@ -72,7 +72,7 @@ module.exports = {
             embed.addFields(
                 {
                     name: 'Current Rank',
-                    value: `${rankResult.rank} - ${rankResult.roleName}`,
+                    value: `${rankResult.roleName} (rank ${rankResult.rank})`,
                     inline: true
                 }
             );

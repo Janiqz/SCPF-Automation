@@ -6,10 +6,10 @@ const OWNER = '1145537903183802368';
 function samples(url){
     const dept = {departmentName:'Security Department',department_id:'security'};
     const examples = [
-        ['OFFER','Promotion offer','Corporal · Level 2. Lead patrols. Weekly upkeep 90 minutes.'],
-        ['APPOINTED','Promotion confirmed','Corporal · Level 2. Lead patrols.'],
-        ['APPOINTED','Council appointment','Overseer · Level 7.'],
-        ['APPOINTED','Department admission','Security Department · Recruit · Level 1.'],
+        ['OFFER','Promotion offer','You have been offered the rank of Corporal. You would lead patrols with Level 2 clearance. The weekly requirement is 90 minutes.'],
+        ['APPOINTED','Promotion confirmed','You are now a Corporal with Level 2 clearance. You will lead patrols.'],
+        ['APPOINTED','Council appointment','You are now an Overseer with Level 7 clearance.'],
+        ['APPOINTED','Department admission','You joined the Security Department as a Recruit. Your clearance is Level 1.'],
         ['RELEASED','Appointment ended','Your term as department lead has ended.'],
         ['QUOTA_WARNING','Activity warning','Your weekly target was missed. Review your quota before the next assessment.'],
         ['MENTION','Department mention','A colleague mentioned you in patrol coordination.'],
@@ -35,7 +35,7 @@ function samples(url){
 function gallery(id,url){
     const cards = samples(url).map(sample=>{
         const card = sample.components[0].toJSON();
-        card.components[0].content=card.components[0].content.replace(N.heading,N.heading+' · Design preview');
+        card.components[0].content=card.components[0].content.replace(N.heading,N.heading+' (Design preview)');
         for (const row of card.components) for (const button of row.components || []) button.disabled=true;
         return card;
     });
